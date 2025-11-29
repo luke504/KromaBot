@@ -7,7 +7,10 @@ from sklearn.cluster import MiniBatchKMeans
 import io
 import logging
 import os
+from dotenv import load_dotenv
 
+# Carica le variabili d'ambiente dal file .env
+load_dotenv()
 # Configura il logging
 logging.basicConfig(
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
@@ -76,7 +79,8 @@ async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # Funzione principale per avviare il bot
 def main():
     """Avvia il bot."""
-    application = ApplicationBuilder().token("8388053882:AAFMX72lmeLySjZV5ssKQmUExQiT-dIxr1g").build()
+    token = os.getenv('BOT_TOKEN')
+    application = ApplicationBuilder().token(token).build()
 
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("help", help_command))
