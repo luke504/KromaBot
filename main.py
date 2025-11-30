@@ -29,7 +29,12 @@ MAX_IMAGE_SIZE = (1000, 1000)
 
 class ColorPaletteBot:
     def __init__(self):
-        self.session = None
+        self.token = os.getenv('BOT_TOKEN')
+        if not self.token:
+            raise ValueError("BOT_TOKEN non trovato nelle variabili d'ambiente")
+        
+        self.application = ApplicationBuilder().token(self.token).build()
+        self.setup_handlers()  # Cambia questa linea
     
     async def init_session(self):
         """Inizializza la sessione aiohttp"""
@@ -281,40 +286,26 @@ class ColorPaletteBot:
             except:
                 pass
 
-    def setup_handlers(self, application):
+    def setup_handlers(self):
         """Configura gli handler"""
         # Comandi
-        application.add_handler(CommandHandler("start", self.start))
-        application.add_handler(CommandHandler("help", self.help_command))
-        application.add_handler(CommandHandler("colors", self.set_colors))
+        self.application.add_handler(CommandHandler("start", self.start))
+        self.application.add_handler(CommandHandler("help", self.help_command))
+        self.application.add_handler(CommandHandler("colors", self.set_colors))
         
         # Messaggi
-        application.add_handler(MessageHandler(filters.PHOTO & ~filters.COMMAND, self.handle_photo))
+        self.application.add_handler(MessageHandler(filters.PHOTO & ~filters.COMMAND, self.handle_photo))
         
         # Error handler
-        application.add_error_handler(self.error_handler)
+        self.application.add_error_handler(self.error_handler)
 
-async def main():
+def main():
     """Avvia il bot"""
-    token = os.getenv('BOT_TOKEN')
-    if not token:
-        raise ValueError("BOT_TOKEN non trovato nelle variabili d'ambiente")
-    
     # Crea istanza del bot
     bot = ColorPaletteBot()
     
-    # Configura l'applicazione
-    application = ApplicationBuilder().token(token).build()
-    bot.setup_handlers(application)
-    
-    # Inizializza sessioni
-    await bot.init_session()
-    
-    try:
-        logger.info("Bot avviato...")
-        await application.run_polling()
-    finally:
-        await bot.close_session()
+    logger.info("Bot avviato...")
+    bot.application.run_polling()
 
 if __name__ == '__main__':
-    asyncio.run(main())
+    main()
