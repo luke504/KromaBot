@@ -1,24 +1,45 @@
-from PIL import Image
 import numpy as np
-from typing import Tuple
+from PIL import Image
+from typing import Tuple, List
+from skimage.color import lab2rgb, rgb2lab
 
-def resize_image(image: Image.Image, max_size: Tuple[int, int]) -> Image.Image:
-    """Ridimensiona l'immagine mantenendo le proporzioni"""
-    image.thumbnail(max_size, Image.Resampling.LANCZOS)
-    return image
-
-def image_to_array(image: Image.Image) -> np.ndarray:
-    """Converte un'immagine PIL in array numpy"""
-    if image.mode == 'RGBA':
-        # Rimuove canale alpha
-        rgb_image = Image.new('RGB', image.size, (255, 255, 255))
-        rgb_image.paste(image, mask=image.split()[3])
-        image = rgb_image
+def get_complementary_color_rgb(rgb_color: Tuple[int, int, int]) -> Tuple[int, int, int]:
+    """Calcola il colore complementare in RGB"""
+    r, g, b = rgb_color
     
-    return np.array(image)
+    # Calcola il complementare
+    comp_r = 255 - r
+    comp_g = 255 - g
+    comp_b = 255 - b
+    
+    return (int(comp_r), int(comp_g), int(comp_b))
+
+def lab_to_rgb(lab_color: np.ndarray) -> Tuple[int, int, int]:
+    """Converte da LAB a RGB"""
+    # Assicurati che lab_color sia nel formato corretto
+    lab_color = np.array([lab_color], dtype=np.float64).reshape(1, 1, 3)
+    
+    # Converti LAB a RGB
+    rgb = lab2rgb(lab_color)[0, 0]
+    
+    # Converti a valori interi 0-255
+    rgb_int = tuple(int(round(val * 255)) for val in rgb)
+    
+    return rgb_int
 
 def prepare_image_for_processing(image: Image.Image, max_size: Tuple[int, int]) -> np.ndarray:
     """Prepara l'immagine per l'elaborazione"""
-    image = resize_image(image, max_size)
-    pixels = image_to_array(image)
-    return pixels.reshape(-1, 3)
+    # Ridimensiona l'immagine
+    image.thumbnail(max_size, Image.Resampling.LANCZOS)
+    
+    # Converte in RGB se necessario
+    if image.mode != 'RGB':
+        image = image.convert('RGB')
+    
+    # Converti in array numpy
+    pixels = np.array(image)
+    
+    return pixels
+
+import colorsys
+

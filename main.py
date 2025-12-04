@@ -1,7 +1,7 @@
 import logging
-from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, filters
+from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, filters, ContextTypes, CallbackQueryHandler
 from dotenv import load_dotenv
-
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from config import BotConfig
 from handlers.commands import CommandHandlers
 from handlers.messages import MessageHandlers
@@ -24,7 +24,7 @@ class ColorPaletteBot:
     def __init__(self):
         # Configurazione
         self.config = BotConfig.from_env()
-        
+        self.user_settings: Dict[int, Dict] = {} 
         # Servizi
         self.color_extractor = ColorExtractor(self.config.max_image_size)
         self.palette_generator = PaletteGenerator()
@@ -48,7 +48,8 @@ class ColorPaletteBot:
         # Comandi
         self.application.add_handler(CommandHandler("start", self.command_handlers.start))
         self.application.add_handler(CommandHandler("help", self.command_handlers.help_command))
-        self.application.add_handler(CommandHandler("colors", self.command_handlers.set_colors))
+        self.application.add_handler(CommandHandler("colors", self.command_handlers.colors_command))
+        self.application.add_handler(CallbackQueryHandler(self.button_callback))
         
         # Messaggi (foto)
         self.application.add_handler(
@@ -74,6 +75,48 @@ class ColorPaletteBot:
         """Avvia il bot"""
         logger.info("Bot avviato...")
         self.application.run_polling()
+
+    async def button_callback(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        """Gestisce i callback dei pulsanti inline"""
+        query = update.callback_query
+        await query.answer()
+        
+        command_handlers = CommandHandlers(self.config)  # Assumendo che config sia definito
+        
+        if query.data == 'help':
+            await command_handlers.help_command(update, context)
+        elif query.data == 'set_colors':
+            await command_handlers.colors_command(update, context)
+        elif query.data.startswith('colors_'):
+            num_colors = int(query.data.split('_')[1])
+            # Qui gestisci l'impostazione dei colori
+            await query.message.edit_text(
+                f"✅ Impostati {num_colors} colori per l'estrazione!",
+                reply_markup=InlineKeyboardMarkup([[
+                    InlineKeyboardButton("↩️ Torna al menu", callback_data='back_to_menu')
+                ]])
+            )
+        elif query.data == 'back_to_menu':
+            await command_handlers.start(update, context)
+        elif query.data == 'upload_photo':
+            await query.message.edit_text(
+                "📸 *Inviami una foto per estrarre i colori*\n\n"
+                "Puoi inviare una foto ora o tornare al menu.",
+                parse_mode='Markdown',
+                reply_markup=InlineKeyboardMarkup([[
+                    InlineKeyboardButton("↩️ Torna al menu", callback_data='back_to_menu')
+                ]])
+            )
+        elif query.data == 'info':
+            await query.message.edit_text(
+                "ℹ️ *Informazioni sul bot*\n\n"
+                "Questo bot estrae palette di colori da immagini usando algoritmi avanzati.\n\n"
+                "Sviluppato con ❤️ per designer e creativi.",
+                parse_mode='Markdown',
+                reply_markup=InlineKeyboardMarkup([[
+                    InlineKeyboardButton("↩️ Torna al menu", callback_data='back_to_menu')
+                ]])
+            )
 
 def main():
     """Funzione principale"""

@@ -6,7 +6,7 @@ import logging
 from services.color_extractor import ColorExtractor
 from services.palette_generator import PaletteGenerator
 from utils.color_utils import get_color_name, rgb_to_hex
-
+from handlers.commands import CommandHandlers
 
 logger = logging.getLogger(__name__)
 
@@ -18,43 +18,37 @@ class MessageHandlers:
         self.color_extractor = color_extractor
         self.palette_generator = palette_generator
         self.default_colors = config.default_colors
+        self.command_handlers: Optional['CommandHandlers'] = None
+
     
     async def handle_photo(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
         """Gestisce l'invio di foto"""
         user = update.message.from_user
         logger.info(f"Foto ricevuta da {user.first_name} (ID: {user.id})")
         
-        # Mostra "typing" action
         await update.message.chat.send_action(action="typing")
         
         try:
-            # Scarica la foto
             photo_file = await update.message.photo[-1].get_file()
             photo_bytes = io.BytesIO()
             await photo_file.download_to_memory(photo_bytes)
             photo_bytes.seek(0)
             
-            # Processa l'immagine
             with Image.open(photo_bytes) as img:
-                # Converti in RGB
                 if img.mode != 'RGB':
                     img = img.convert('RGB')
-                
-                # Numero di colori (default o dalle preferenze utente)
-                num_colors = context.user_data.get('num_colors', self.default_colors)
-                
-                # Estrai colori
-                colors = self.color_extractor.extract_colors_kmeans(img, num_colors)
+                num_colors = self.default_colors
+                if self.command_handlers:
+                    num_colors = self.command_handlers.get_user_colors(user.id) 
+                               
+                colors = self.color_extractor.extract_colors_kmeans(img, 10)
                 
                 if not colors:
                     await update.message.reply_text("❌ Non è stato possibile estrarre colori dall'immagine.")
                     return
                 
-                # Genera risposta
-
                 response = self._generate_text_response(colors.get('colors'), num_colors)
-                response_2 = self._generate_text_response(colors.get('complementars'), num_colors)
-                # Crea e invia l'immagine della palette
+                response_2 = self._generate_text_response(colors.get('complementars'), num_colors, 'complementari')
                 palette_img = self.palette_generator.create_palette_image(colors.get('colors'))
                 img_bytes = self.palette_generator.palette_to_bytes(palette_img)
                 palette_img_2 = self.palette_generator.create_palette_image(colors.get('complementars'))
@@ -80,9 +74,9 @@ class MessageHandlers:
                 "Riprova con un'immagine diversa."
             )
     
-    def _generate_text_response(self, colors, num_colors):
+    def _generate_text_response(self, colors, num_colors, type_colors=''):
         """Genera la risposta testuale con i dettagli dei colori"""
-        response = "🎨 *Palette di colori estratta:*\n\n"
+        response = f"""🎨 *Palette di colori {type_colors} estratta:*\n\n"""
         for i, color in enumerate(colors, 1):
             name = get_color_name(color)
             hex_code = rgb_to_hex(color)
