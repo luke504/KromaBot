@@ -51,7 +51,7 @@ class ColorPaletteBot:
         # Comandi
         self.application.add_handler(CommandHandler("start", self.command_handlers.start))
         self.application.add_handler(CommandHandler("help", self.command_handlers.help_command))
-        self.application.add_handler(CommandHandler("colors", self.command_handlers.colors_command))
+        self.application.add_handler(CommandHandler("colors", self.command_handlers.set_user_colors))
         self.application.add_handler(CallbackQueryHandler(self.button_callback))
         
         # Messaggi (foto)
@@ -84,21 +84,14 @@ class ColorPaletteBot:
         query = update.callback_query
         await query.answer()
         
-        command_handlers = CommandHandlers(self.config)  # Assumendo che config sia definito
-        
+        command_handlers = self.command_handlers        
         if query.data == 'help':
             await command_handlers.help_command(update, context)
         elif query.data == 'set_colors':
-            await command_handlers.colors_command(update, context)
+            await command_handlers.set_user_colors(update, context)
         elif query.data.startswith('colors_'):
             num_colors = int(query.data.split('_')[1])
-            # Qui gestisci l'impostazione dei colori
-            await query.message.edit_text(
-                f"✅ Impostati {num_colors} colori per l'estrazione!",
-                reply_markup=InlineKeyboardMarkup([[
-                    InlineKeyboardButton("↩️ Torna al menu", callback_data='back_to_menu')
-                ]])
-            )
+            await command_handlers.handle_colors_callback(update, context, num_colors)
         elif query.data == 'back_to_menu':
             await command_handlers.start(update, context)
         elif query.data == 'upload_photo':
