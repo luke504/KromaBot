@@ -5,6 +5,7 @@ import io
 import logging
 from services.color_extractor import ColorExtractor
 from services.palette_generator import PaletteGenerator
+from utils import user_preferences
 from utils.color_utils import get_color_name, rgb_to_hex
 from handlers.commands import CommandHandlers
 
@@ -13,13 +14,12 @@ logger = logging.getLogger(__name__)
 class MessageHandlers:
     """Gestisce i messaggi (foto)"""
     
-    def __init__(self, config, color_extractor: ColorExtractor, palette_generator: PaletteGenerator):
+    def __init__(self, config, color_extractor: ColorExtractor, palette_generator: PaletteGenerator, user_preferences: user_preferences.UserPreferences):
         self.config = config
         self.color_extractor = color_extractor
         self.palette_generator = palette_generator
         self.default_colors = config.default_colors
-        self.command_handlers: Optional['CommandHandlers'] = None
-
+        self.user_prefs = user_preferences  
     
     async def handle_photo(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
         """Gestisce l'invio di foto"""
@@ -37,11 +37,12 @@ class MessageHandlers:
             with Image.open(photo_bytes) as img:
                 if img.mode != 'RGB':
                     img = img.convert('RGB')
-                num_colors = self.default_colors
-                if self.command_handlers:
-                    num_colors = self.command_handlers.get_user_colors(user.id) 
-                               
-                colors = self.color_extractor.extract_colors_kmeans(img, 10)
+                
+                # Numero di colori (default o dalle preferenze utente)
+                num_colors = self.user_prefs.get_num_colors(user.id, self.default_colors)
+                
+                # Estrai colori
+                colors = self.color_extractor.extract_colors_kmeans(img, num_colors)
                 
                 if not colors:
                     await update.message.reply_text("❌ Non è stato possibile estrarre colori dall'immagine.")

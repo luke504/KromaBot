@@ -1,16 +1,19 @@
+from venv import logger
 from telegram import Update, InlineKeyboardMarkup, InlineKeyboardButton
 from telegram.ext import ContextTypes
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 
+from utils import user_preferences
 
 class CommandHandlers:
     """Gestisce i comandi del bot"""
     
-    def __init__(self, config):
+    def __init__(self, config, user_preferences: user_preferences.UserPreferences):
         self.config = config
         self.default_colors = config.default_colors  # Nome più chiaro
         self.max_colors = config.max_colors
         self.min_colors = config.min_colors
+        self.user_prefs = user_preferences
         self.user_settings: Dict[int, Dict[str, Any]] = {}  # Inizializza user_settings
     
     def _create_main_menu(self) -> InlineKeyboardMarkup:
@@ -39,6 +42,11 @@ class CommandHandlers:
     
     async def start(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         """Gestisce il comando /start"""
+        if update.message is None:
+            logger.warning("Update.message is None in /start")
+            return
+        
+        user = update.message.from_user
         welcome_text = (
             "🎨 *Benvenuto nel Color Palette Bot!*\n\n"
             "Inviami una foto e io ti estrarrò una palette di colori dominanti.\n\n"  # Corretto typo
@@ -82,62 +90,48 @@ class CommandHandlers:
             "3. *Formati supportati* - JPEG, PNG, WebP\n\n"
             "Il bot utilizza algoritmi di machine learning per identificare i colori più rappresentativi."
         )
-        
-        reply_markup = InlineKeyboardMarkup([[
-            InlineKeyboardButton("🎨 Torna al menu", callback_data='back_to_menu'),
-            InlineKeyboardButton("⚙️ Imposta colori", callback_data='set_colors')
-        ]])
-        
-        if update.message:
-            await update.message.reply_text(
-                help_text, 
-                parse_mode='Markdown',
-                reply_markup=reply_markup
-            )
-        elif update.callback_query:
-            await update.callback_query.message.edit_text(
-                help_text,
-                parse_mode='Markdown',
-                reply_markup=reply_markup
-            )
-        elif update.effective_chat:
-            await context.bot.send_message(
-                chat_id=update.effective_chat.id,
-                text=help_text,
-                parse_mode='Markdown',
-                reply_markup=reply_markup
-            )
+        await update.message.reply_text(help_text, parse_mode='Markdown')
     
-    async def colors_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> Optional[InlineKeyboardMarkup]:
-        """Gestisce il comando /colors"""
-        user_id = update.effective_user.id
+    async def set_colors(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        """Gestisce il comando /colors per impostare il numero di colori"""
+        if update.message is None:
+            logger.warning("Update.message is None in /colors")
+            
+            # Prova a usare update.effective_user se disponibile
+            if update.effective_user:
+                user = update.effective_user
+                logger.warning(f"Using effective_user: {user.id}")
+                # Non possiamo rispondere senza update.message
+                return
+            return
         
-        # Recupera il numero di colori corrente dell'utente
-        current_colors = self.get_user_colors(user_id)
+        user = update.message.from_user
         
-        # Controlla se l'utente ha passato un numero come argomento
-        if update.message and context.args:
-            try:
-                num_colors = int(context.args[0])
-                if self.min_colors <= num_colors <= self.max_colors:
-                    # Salva le preferenze dell'utente
-                    if user_id not in self.user_settings:
-                        self.user_settings[user_id] = {}
-                    self.user_settings[user_id]['num_colors'] = num_colors
-                    current_colors = num_colors
-                    
-                    # Messaggio di conferma
-                    await update.message.reply_text(
-                        f"✅ Numero di colori impostato a *{num_colors}*",
-                        parse_mode='Markdown'
-                    )
-                else:
-                    await update.message.reply_text(
-                        f"❌ Inserisci un numero tra {self.min_colors} e {self.max_colors}",
-                        parse_mode='Markdown'
-                    )
-                    return None
-            except ValueError:
+        if not context.args:
+            # Ottieni il valore corrente dalle preferenze persistenti
+            current = self.user_prefs.get_num_colors(user.id, self.default_colors)
+            await update.message.reply_text(
+                f"🎯 Numero attuale di colori: {current}\n"
+                f"Usa: `/colors <numero>` dove <numero> è tra {self.min_colors} e {self.max_colors}",
+                parse_mode='Markdown'
+            )
+            return
+        
+        try:
+            num_colors = int(context.args[0])
+            if self.min_colors <= num_colors <= self.max_colors:
+                # Salva nelle preferenze persistenti
+                self.user_prefs.set_num_colors(user.id, num_colors)
+                
+                # Aggiorna anche context.user_data per immediatezza
+                context.user_data['num_colors'] = num_colors
+                
+                logger.info(f"Utente {user.id} ha impostato {num_colors} colori")
+                await update.message.reply_text(
+                    f"✅ Numero di colori impostato a: {num_colors}",
+                    parse_mode='Markdown'
+                )
+            else:
                 await update.message.reply_text(
                     f"❌ Inserisci un numero valido tra {self.min_colors} e {self.max_colors}",
                     parse_mode='Markdown'

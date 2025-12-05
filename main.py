@@ -1,5 +1,5 @@
 import logging
-from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, filters, ContextTypes, CallbackQueryHandler
+from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, filters, ContextTypes, CallbackQueryHandler, PicklePersistence
 from dotenv import load_dotenv
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from config import BotConfig
@@ -7,9 +7,10 @@ from handlers.commands import CommandHandlers
 from handlers.messages import MessageHandlers
 from services.color_extractor import ColorExtractor
 from services.palette_generator import PaletteGenerator
-
+from utils.user_preferences import UserPreferences
 # Carica le variabili d'ambiente
 load_dotenv()
+persistence = PicklePersistence(filepath='bot_data')
 
 # Configura il logging
 logging.basicConfig(
@@ -30,15 +31,17 @@ class ColorPaletteBot:
         self.palette_generator = PaletteGenerator()
         
         # Handlers
-        self.command_handlers = CommandHandlers(self.config)
+        user_prefs = UserPreferences()
+        self.command_handlers = CommandHandlers(self.config, user_prefs)
         self.message_handlers = MessageHandlers(
             self.config, 
             self.color_extractor, 
-            self.palette_generator
+            self.palette_generator,
+            user_prefs
         )
         
         # Applicazione Telegram
-        self.application = ApplicationBuilder().token(self.config.token).build()
+        self.application = ApplicationBuilder().token(self.config.token).persistence(persistence).build()
         
         # Configura handlers
         self._setup_handlers()
