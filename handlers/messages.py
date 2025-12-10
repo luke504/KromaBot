@@ -1,3 +1,4 @@
+from typing import Optional
 from telegram import Update
 from telegram.ext import ContextTypes, filters
 from PIL import Image

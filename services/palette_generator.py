@@ -3,6 +3,7 @@ from typing import List, Tuple
 import io
 
 import numpy as np
+from services.css_generator import CSSFormat, CSSGenerator
 from utils.color_utils import get_color_name, get_hsl_analysis, hsv_to_rgb, sort_colors_by_hsv, rgb_to_hex, rgb_to_hsv, rgb_to_hsl, format_hsl, format_hsv
 
 class PaletteGenerator:
@@ -12,13 +13,15 @@ class PaletteGenerator:
         self.swatch_size = 200
         self.margin = 20
         self.text_height = 60
+        self.css_generator = CSSGenerator()
+
         
     def create_palette_image(self, colors: List[Tuple[int, int, int]]) -> Image.Image:
         """Crea un'immagine della palette di colori"""
         num_colors = len(colors)
         swatch_size = self.swatch_size
-        margin      = self.margin
-        text_height = self.text_height
+        margin = self.margin
+        text_height = self.text_height + 20  # Aumentato per includere il nome del colore
         
         img_width = num_colors * swatch_size
         img_height = swatch_size + text_height + margin
@@ -28,14 +31,12 @@ class PaletteGenerator:
         draw = ImageDraw.Draw(palette_img)
         
         # Prova a caricare i font
-        font = self._load_font(20)
-        small_font = self._load_font(16)
-        
-        # Genera nomi dei colori
-        color_names = [get_color_name(color) for color in colors]
+        title_font = self._load_font(20)
+        hex_font = self._load_font(16)
+        info_font = self._load_font(14)
         
         # Ordina i colori per una visualizzazione più naturale
-        sorted_colors = sort_colors_by_hsv(colors)
+        sorted_colors = sort_colors_by_hsv(colors) 
         
         # Disegna gli swatch dei colori
         for i, color in enumerate(sorted_colors):
@@ -47,31 +48,38 @@ class PaletteGenerator:
             # Rettangolo colore
             draw.rectangle([x1, y1, x2, y2], fill=color)
             
-            # Testo informativo
-            text_y = swatch_size + 10
+            # Ottieni il nome del colore
+            color_name = get_color_name(color)
             
-            # Valore HEX (centrato)
+            # Testo informativo
+            text_y = swatch_size + 5
+            
+            # Nome del colore (centrato)
+            name_width = draw.textlength(color_name, font=title_font)
+            draw.text((x1 + (swatch_size - name_width) // 2, text_y), 
+                    color_name, fill='black', font=title_font)
+            
+            # Valore HEX
             hex_code = rgb_to_hex(color)
-            hex_width = draw.textlength(hex_code, font=font)
-            draw.text((x1 + (swatch_size - hex_width) // 2, text_y), 
-                     hex_code, fill='black', font=font)
+            hex_width = draw.textlength(hex_code, font=hex_font)
+            draw.text((x1 + (swatch_size - hex_width) // 2, text_y + 25), 
+                    hex_code, fill='darkgray', font=hex_font)
             
             # HSL (sotto HEX)
             hsl = rgb_to_hsl(color)
             hsl_text = format_hsl(hsl)
-            hsl_width = draw.textlength(hsl_text, font=small_font)
-            draw.text((x1 + (swatch_size - hsl_width) // 2, text_y + 25), 
-                     hsl_text, fill='gray', font=small_font)
+            hsl_width = draw.textlength(hsl_text, font=info_font)
+            draw.text((x1 + (swatch_size - hsl_width) // 2, text_y + 45), 
+                    hsl_text, fill='gray', font=info_font)
             
             # HSV (sotto HSL)
             hsv = rgb_to_hsv(color)
             hsv_text = format_hsv(hsv)
-            hsv_width = draw.textlength(hsv_text, font=small_font)
-            draw.text((x1 + (swatch_size - hsv_width) // 2, text_y + 45), 
-                     hsv_text, fill='gray', font=small_font)
+            hsv_width = draw.textlength(hsv_text, font=info_font)
+            draw.text((x1 + (swatch_size - hsv_width) // 2, text_y + 65), 
+                    hsv_text, fill='gray', font=info_font)
         
         return palette_img
-    
     def _load_font(self, size: int):
         """Carica un font, usa default se non disponibile"""
         try:
