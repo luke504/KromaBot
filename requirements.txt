@@ -4,3 +4,4 @@ scikit-learn
 numpy
 colorthief
 dotenv
+scikit-image
