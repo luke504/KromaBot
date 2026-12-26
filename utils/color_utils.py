@@ -1,5 +1,5 @@
 import colorsys
-from typing import Tuple, List
+from typing import Dict, Tuple, List
 
 def rgb_to_hex(rgb: Tuple[int, int, int]) -> str:
     """Converte RGB in HEX"""
