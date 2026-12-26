@@ -9,6 +9,7 @@ from handlers.messages import MessageHandlers
 from services.color_extractor import ColorExtractor
 from services.palette_generator import PaletteGenerator
 from utils.user_preferences import UserPreferences
+from utils.database import Database
 # Carica le variabili d'ambiente
 load_dotenv()
 persistence = PicklePersistence(filepath='bot_data')
@@ -31,7 +32,7 @@ class ColorPaletteBot:
         self.palette_generator = PaletteGenerator()
         
         # Handlers
-        user_prefs = UserPreferences()
+        user_prefs = UserPreferences(database=Database())
         self.command_handlers = CommandHandlers(self.config, user_prefs)
         self.message_handlers = MessageHandlers(
             self.config, 

@@ -68,3 +68,20 @@ class Database:
                     updated_at = CURRENT_TIMESTAMP
             """, (user_id, colors_json))
             conn.commit()
+
+    def get_all_preferences(self) -> list:
+        """Restituisce tutte le preferenze come (user_id, num_colors, last_colors)"""
+        with sqlite3.connect(self.db_path) as conn:
+            cursor = conn.execute(
+                "SELECT user_id, num_colors, last_colors FROM user_preferences"
+            )
+            rows = []
+            for user_id, num_colors, last_colors in cursor.fetchall():
+                colors = []
+                if last_colors:
+                    try:
+                        colors = [tuple(int(c) for c in color) for color in json.loads(last_colors)]
+                    except Exception as e:
+                        logger.error(f"Errore parsing last_colors per {user_id}: {e}")
+                rows.append((user_id, num_colors, colors))
+            return rows
