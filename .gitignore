@@ -1,26 +1,2 @@
-# Ambiente virtuale
-bin/
-include/
-lib/
-lib64
-pyvenv.cfg
-
-# Cache Python
-__pycache__/
-*.py[cod]
-*$py.class
-
-# File sensibili e variabili d'ambiente
-.env
-config.py # Solo se contiene segreti hardcoded, altrimenti valuti l'uso di .env
-
-# Dati dinamici
-user_preferences.json
-bot_data/*
-!bot_data/.gitkeep
-
-# IDE
-.vscode/
-.idea/
-*.swp
-*.swo
+# Created by venv; see https://docs.python.org/3/library/venv.html
+*
