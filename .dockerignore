@@ -26,3 +26,5 @@
 **/*.swo
 fly.toml
 .git
+bot_data/*
+!bot_data/.gitkeep

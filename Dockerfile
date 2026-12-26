@@ -7,7 +7,5 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-RUN mkdir -p /app/bot_data && \
-    [ -f /app/user_preferences.json ] || echo '{}' > /app/user_preferences.json
-
+RUN rm -rf /app/bot_data && mkdir -p /app/bot_data
 CMD ["python", "main.py"]
