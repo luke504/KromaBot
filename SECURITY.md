@@ -19,7 +19,7 @@ We take the security of KromaBot seriously. If you discover a security vulnerabi
 
 Instead, please report security issues privately via:
 
-- **Email**: [YOUR_SECURITY_EMAIL@example.com](mailto:YOUR_SECURITY_EMAIL@example.com)
+- **Email**: [lucacavallaro.itdeveloper@gmail.com](mailto:lucacavallaro.itdeveloper@gmail.com)
 - **Subject**: `[SECURITY] KromaBot - Brief description`
 
 ### What to Include
