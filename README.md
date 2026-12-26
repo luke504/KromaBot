@@ -5,6 +5,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Telegram Bot](https://img.shields.io/badge/Telegram-Bot-blue?logo=telegram)](https://core.telegram.org/bots)
 
+**Lingua:** [🇮🇹 Italiano (questo file)] | [🇬🇧 English](README.en.md) | [🇪🇸 Español](README.es.md)
+
 KromaBot è un bot avanzato per Telegram progettato per designer, sviluppatori e content creator. Permette di estrarre palette di colori armoniose direttamente dalle immagini, analizzarne le proprietà cromatiche e generare codice CSS pronto all'uso.
 
 ## ✨ Funzionalità Principali
