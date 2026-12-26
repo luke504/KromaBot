@@ -48,7 +48,7 @@ Per eseguire KromaBot in locale sul Suo sistema Pop!_OS, segua questi passaggi:
 
 ### 1. Clonare il Repository
 ```bash
-git clone https://github.com/SUO_USERNAME/KromaV2Bot.git
+git clone https://github.com/luke504/KromaV2Bot.git
 cd KromaV2Bot
 ```
 
