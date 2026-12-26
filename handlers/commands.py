@@ -1,4 +1,11 @@
+import json
 import logging
+import os
+import tempfile
+from services.accessibility_checker import AccessibilityChecker
+from services.css_generator import CSSFormat, CSSGenerator
+from services.figma_exporter import FigmaExporter
+from services.harmony_detector import HarmonyDetector
 from telegram import Update, InlineKeyboardMarkup, InlineKeyboardButton
 from telegram.ext import ContextTypes
 
@@ -16,14 +23,29 @@ class CommandHandlers:
         self.max_colors = config.max_colors
         self.min_colors = config.min_colors
         self.user_prefs = user_preferences
+        self.accessibility_checker = AccessibilityChecker()
+        self.harmony_detector = HarmonyDetector()
+        self.figma_exporter = FigmaExporter()
+        self.css_generator = CSSGenerator()
+
     
     def _create_main_menu(self) -> InlineKeyboardMarkup:
         """Crea il menu principale con pulsanti inline"""
         keyboard = [
             [InlineKeyboardButton("🎨 Invia una foto", callback_data='upload_photo')],
-            [InlineKeyboardButton("⚙️ Numero colori", callback_data='set_colors')],
-            [InlineKeyboardButton("📖 Guida all'uso", callback_data='help')],
-            [InlineKeyboardButton("ℹ️ Informazioni", callback_data='info')]
+            [
+                InlineKeyboardButton("⚙️ Numero colori", callback_data='set_colors'),
+                InlineKeyboardButton("♿ Accessibilità", callback_data='accessibility')
+            ],
+            [
+                InlineKeyboardButton("🎯 Armonia", callback_data='harmony'),
+                InlineKeyboardButton("📤 Export Figma", callback_data='export_figma')
+            ],
+            [
+                InlineKeyboardButton("🎨 CSS", callback_data='css'),
+                InlineKeyboardButton("📖 Guida", callback_data='help'),
+                InlineKeyboardButton("ℹ️ Info", callback_data='info')
+            ]
         ]
         return InlineKeyboardMarkup(keyboard)
     
@@ -192,23 +214,213 @@ class CommandHandlers:
         self,
         update: Update,
         text: str,
-        reply_markup: InlineKeyboardMarkup = None
+        reply_markup: InlineKeyboardMarkup = None,
+        parse_mode: str = None
     ) -> None:
         """
         Invia un nuovo messaggio o modifica quello esistente.
         Gestisce automaticamente sia comandi che callback.
         """
+        if parse_mode is None:
+            markdown_chars = ['*', '_', '`', '[']
+            if any(char in text for char in markdown_chars):
+                parse_mode = 'Markdown'
+    
         if update.message:
             await update.message.reply_text(
                 text,
-                parse_mode='Markdown',
+                parse_mode=parse_mode,
                 reply_markup=reply_markup
             )
         elif update.callback_query:
             await update.callback_query.message.edit_text(
                 text,
-                parse_mode='Markdown',
+                parse_mode=parse_mode,
                 reply_markup=reply_markup
             )
         else:
             logger.warning("Update non contiene né message né callback_query")
+
+    async def accessibility_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """Comando /accessibility - Analizza accessibilità WCAG"""
+        user = self._get_user(update)
+        if not user:
+            return
+        
+        last_colors = self.user_prefs.get_last_colors(user.id)
+        
+        if not last_colors:
+            await self._send_or_edit_message(
+                update,
+                "❌ Nessuna palette trovata. Invia prima una foto!",
+                reply_markup=InlineKeyboardMarkup([[
+                    InlineKeyboardButton("↩️ Torna al menu", callback_data='back_to_menu')
+                ]])
+            )
+            return
+        
+        # Assicura che i colori siano nel formato corretto
+        colors = [tuple(int(c) for c in color) for color in last_colors]
+        
+        analysis = self.accessibility_checker.analyze_palette_accessibility(colors)
+        report = self.accessibility_checker.format_accessibility_report(analysis)
+        
+        # Aggiungi pulsante "Torna al menu"
+        keyboard = InlineKeyboardMarkup([[
+            InlineKeyboardButton("↩️ Torna al menu", callback_data='back_to_menu')
+        ]])
+        
+        await self._send_or_edit_message(
+            update, 
+            report, 
+            parse_mode='Markdown',
+            reply_markup=keyboard
+        )
+
+
+    async def harmony_command(
+        self, 
+        update: Update, 
+        context: ContextTypes.DEFAULT_TYPE
+    ) -> None:
+        """Comando /harmony - Rileva armonia cromatica"""
+        user = self._get_user(update)
+        if not user:
+            return
+        
+        last_colors = self.user_prefs.get_last_colors(user.id)
+        
+        if not last_colors:
+            await self._send_or_edit_message(
+                update,
+                "❌ Nessuna palette trovata. Invia prima una foto con /start!"
+            )
+            return
+        
+        analysis = self.harmony_detector.detect_harmony(last_colors)
+        report = self.harmony_detector.format_harmony_report(analysis)
+        
+        await self._send_or_edit_message(update, report, parse_mode='Markdown')
+
+
+    async def export_figma_command(
+        self, 
+        update: Update, 
+        context: ContextTypes.DEFAULT_TYPE
+    ) -> None:
+        """Comando /figma - Esporta palette per Figma"""
+        user = self._get_user(update)
+        if not user:
+            return
+        
+        last_colors = self.user_prefs.get_last_colors(user.id)
+        
+        if not last_colors:
+            await self._send_or_edit_message(
+                update,
+                "❌ Nessuna palette trovata. Invia prima una foto con /start!"
+            )
+            return
+        
+        # Genera token
+        tokens = self.figma_exporter.export_to_figma_tokens(
+            last_colors,
+            palette_name=f"user-{user.id}-palette"
+        )
+        
+        # Salva temporaneamente
+        import tempfile
+        with tempfile.NamedTemporaryFile(
+            mode='w', 
+            suffix='.json', 
+            delete=False
+        ) as f:
+            json.dump(tokens, f, indent=2)
+            temp_path = f.name
+        
+        # Invia file all'utente
+        if update.message:
+            await update.message.reply_document(
+                document=open(temp_path, 'rb'),
+                filename='figma-tokens.json',
+                caption="🎨 Design Tokens per Figma!\n\n"
+                        "Importa questo file in Figma:\n"
+                        "Plugins → Tokens Studio for Figma → Load"
+            )
+        elif update.callback_query:
+            await update.callback_query.message.reply_document(
+                document=open(temp_path, 'rb'),
+                filename='figma-tokens.json',
+                caption="🎨 Design Tokens per Figma!"
+            )
+        
+        # Cleanup
+        import os
+        os.unlink(temp_path)
+
+    async def css_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """Comando /css - genera il CSS (o i token) dell'ultima palette"""
+        user = self._get_user(update)
+        if not user:
+            return
+
+        last_colors = self.user_prefs.get_last_colors(user.id)
+        if not last_colors:
+            await self._send_or_edit_message(
+                update,
+                "❌ Nessuna palette trovata. Invia prima una foto!",
+                reply_markup=InlineKeyboardMarkup([[
+                    InlineKeyboardButton("🎨 Invia una foto", callback_data='upload_photo')
+                ]])
+            )
+            return
+
+        colors = [tuple(int(c) for c in color) for color in last_colors]
+
+        format_type = CSSFormat.CSS_CUSTOM_PROPERTIES
+        if context.args:
+            arg = context.args[0].lower()
+            if arg in ("json", "tokens"):
+                format_type = CSSFormat.JSON
+            elif arg in ("tailwind", "tw"):
+                format_type = CSSFormat.TAILWIND_CONFIG
+
+        try:
+            content = self.css_generator.generate_css_text(colors, format_type)
+        except Exception as e:
+            logger.error(f"Errore generazione CSS per {user.id}: {e}", exc_info=True)
+            await self._send_or_edit_message(
+                update,
+                "❌ Non riesco a generare il CSS. Riprova."
+            )
+            return
+
+        if len(content) > 3500:
+            with tempfile.NamedTemporaryFile(
+                mode='w', suffix='.css', delete=False, encoding='utf-8'
+            ) as f:
+                f.write(content)
+                temp_path = f.name
+            try:
+                if update.message:
+                    await update.message.reply_document(
+                        document=open(temp_path, 'rb'),
+                        filename='palette.css',
+                        caption="🎨 CSS generato (file)"
+                    )
+                elif update.callback_query:
+                    await update.callback_query.message.reply_document(
+                        document=open(temp_path, 'rb'),
+                        filename='palette.css',
+                        caption="🎨 CSS generato (file)"
+                    )
+            finally:
+                os.unlink(temp_path)
+        else:
+            header = (
+                "🎨 *CSS della palette*\n"
+                f"Colori: {len(colors)}\n"
+                f"Formato: `{format_type.value}`\n\n"
+                f"```css\n{content}\n```"
+            )
+            await self._send_or_edit_message(update, header)

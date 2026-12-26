@@ -39,23 +39,35 @@ class MessageHandlers:
                 if img.mode != 'RGB':
                     img = img.convert('RGB')
                 
-                # Numero di colori (default o dalle preferenze utente)
                 num_colors = self.user_prefs.get_num_colors(user.id, self.default_colors)
                 
-                # Estrai colori
-                colors = self.color_extractor.extract_colors_kmeans(img, num_colors)
+                # Estrai colori (restituisce dizionario con 'colors' e 'complementars')
+                result = self.color_extractor.extract_colors_kmeans(img, num_colors)
                 
-                if not colors:
+                if not result:
                     await update.message.reply_text("❌ Non è stato possibile estrarre colori dall'immagine.")
                     return
                 
-                response = self._generate_text_response(colors.get('colors'), num_colors)
-                response_2 = self._generate_text_response(colors.get('complementars'), num_colors, 'complementari')
-                palette_img = self.palette_generator.create_palette_image(colors.get('colors'))
+                # Estrai le liste dal dizionario
+                extracted_colors = result.get('colors', [])
+                complementars = result.get('complementars', [])
+                
+                # CORREZIONE: Salva solo la lista dei colori estratti (non l'intero dizionario)
+                self.user_prefs.set_last_colors(user.id, extracted_colors)
+                logger.info(f"Palette salvata per utente {user.id}: {len(extracted_colors)} colori")
+                
+                # Genera risposte testuali
+                response = self._generate_text_response(extracted_colors, num_colors)
+                response_2 = self._generate_text_response(complementars, num_colors, 'complementari')
+                
+                # Genera immagini palette
+                palette_img = self.palette_generator.create_palette_image(extracted_colors)
                 img_bytes = self.palette_generator.palette_to_bytes(palette_img)
-                palette_img_2 = self.palette_generator.create_palette_image(colors.get('complementars'))
+                
+                palette_img_2 = self.palette_generator.create_palette_image(complementars)
                 img_bytes_2 = self.palette_generator.palette_to_bytes(palette_img_2)
                 
+                # Invia le palette
                 await update.message.reply_photo(
                     photo=img_bytes,
                     caption=response,
@@ -67,7 +79,7 @@ class MessageHandlers:
                     parse_mode='Markdown'
                 )
                 
-                logger.info(f"Palette inviata a {user.first_name} con {len(colors.get('colors'))} colori")
+                logger.info(f"Palette inviata a {user.first_name} con {len(extracted_colors)} colori")
                 
         except Exception as e:
             logger.error(f"Errore processing image per {user.id}: {e}", exc_info=True)

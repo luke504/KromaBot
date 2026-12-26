@@ -54,7 +54,10 @@ class ColorPaletteBot:
         self.application.add_handler(CommandHandler("help", self.command_handlers.help_command))
         self.application.add_handler(CommandHandler("colors", self.command_handlers.set_user_colors))
         self.application.add_handler(CallbackQueryHandler(self.button_callback))
-        
+        self.application.add_handler(CommandHandler("css", self.command_handlers.css_command))
+        self.application.add_handler(CommandHandler("harmony", self.command_handlers.harmony_command))
+        self.application.add_handler(CommandHandler("accessibility", self.command_handlers.accessibility_command))
+        self.application.add_handler(CommandHandler("export_figma",self.command_handlers.export_figma_command))
         # Messaggi (foto)
         self.application.add_handler(
             MessageHandler(filters.PHOTO & ~filters.COMMAND, self.message_handlers.handle_photo)
@@ -114,6 +117,14 @@ class ColorPaletteBot:
                     InlineKeyboardButton("↩️ Torna al menu", callback_data='back_to_menu')
                 ]])
             )
+        elif query.data == 'accessibility':
+            await command_handlers.accessibility_command(update, context)
+        elif query.data == 'harmony':
+            await command_handlers.harmony_command(update, context)
+        elif query.data == 'export_figma':
+            await command_handlers.export_figma_command(update, context)
+        elif query.data == 'css':
+            await command_handlers.css_command(update, context)
 
 def main():
     """Funzione principale"""

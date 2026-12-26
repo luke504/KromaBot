@@ -1,85 +1,80 @@
 import numpy as np
 from sklearn.cluster import KMeans
 from typing import List, Tuple, Dict
+from PIL import Image
+import logging
+
 from utils.image_utils import prepare_image_for_processing, get_complementary_color_rgb, lab_to_rgb
 from skimage.color import rgb2lab
-from PIL import Image
+
+logger = logging.getLogger(__name__)
 
 class ColorExtractor:
-    """Servizio per l'estrazione dei colori dominanti"""
+    """Servizio per l'estrazione dei colori dominanti ottimizzato per produzione"""
     
-    def __init__(self, max_image_size: Tuple[int, int] = (1000, 1000)):
+    def __init__(self, max_image_size: Tuple[int, int] = (800, 800), max_pixels: int = 20000):
         self.max_image_size = max_image_size
-    
-    def extract_colors_kmeans(self, image: Image.Image, num_colors: int = 6) -> Dict:
-        """Estrae i colori dominanti usando K-Means"""
-        # Prepara l'immagine
+        self.max_pixels = max_pixels # Limite pixel per evitare OOM e timeout
+
+    def extract_colors_kmeans(self, image: Image.Image, num_colors: int = 6) -> Dict[str, List[Tuple[int, int, int]]]:
+        """Estrae i colori dominanti usando K-Means con subsampling"""
         image_array = prepare_image_for_processing(image, self.max_image_size)
-        
-        # Riformatta i pixel per il clustering
         pixels = image_array.reshape(-1, 3)
         
-        # Converti RGB a LAB per un clustering migliore
+        # SUBSAMPLING: Cruciale per performance e memoria su Fly.io
+        if len(pixels) > self.max_pixels:
+            indices = np.random.choice(len(pixels), self.max_pixels, replace=False)
+            pixels = pixels[indices]
+            logger.debug(f"Subsampling attivato: ridotti a {self.max_pixels} pixel")
+
+        # Converti RGB a LAB
         pixels_lab = rgb2lab(pixels.astype(np.float64) / 255.0)
         
-        # Normalizza i canali LAB
-        # L: 0-100, a: -128-127, b: -128-127
-        pixels_normalized = pixels_lab.copy()
-        pixels_normalized[:, 0] = pixels_lab[:, 0] / 100.0  # Normalizza L a 0-1
-        pixels_normalized[:, 1] = (pixels_lab[:, 1] + 128) / 256.0  # Normalizza a a 0-1
-        pixels_normalized[:, 2] = (pixels_lab[:, 2] + 128) / 256.0  # Normalizza b a 0-1
+        # Normalizza i canali LAB (L: 0-100, a/b: -128-127)
+        pixels_normalized = np.empty_like(pixels_lab)
+        pixels_normalized[:, 0] = pixels_lab[:, 0] / 100.0
+        pixels_normalized[:, 1] = (pixels_lab[:, 1] + 128) / 256.0
+        pixels_normalized[:, 2] = (pixels_lab[:, 2] + 128) / 256.0
         
-        # Pesi per enfatizzare la componente cromatica
+        # Pesi per enfatizzare la componente cromatica (Hue/Saturation)
         weights = np.array([0.7, 2.0, 2.0])
         pixels_weighted = pixels_normalized * weights
         
-        # Esegui K-Means
+        # Sicurezza: non chiedere più cluster dei colori unici disponibili
+        unique_colors_count = len(np.unique(pixels, axis=0))
+        actual_clusters = max(1, min(num_colors, unique_colors_count))
+        
+        if actual_clusters < num_colors:
+            logger.warning(f"Immagine con pochi colori unici. Richiesti {num_colors}, usati {actual_clusters}")
+
+        # K-Means ottimizzato (n_init e max_iter ridotti per velocità)
         kmeans = KMeans(
-            n_clusters=num_colors,
+            n_clusters=actual_clusters,
             init='k-means++',
-            n_init=20,
-            max_iter=1000,
-            tol=1e-8,
+            n_init=10,
+            max_iter=300,
             random_state=42,
-            algorithm='lloyd',
-            verbose=0
+            algorithm='lloyd'
         )
         kmeans.fit(pixels_weighted)
         
-        # Ottieni i centri dei cluster in LAB normalizzati
-        lab_centers_normalized = kmeans.cluster_centers_ / weights
-        
         # De-normalizza i centri LAB
-        lab_centers = np.zeros_like(lab_centers_normalized)
-        lab_centers[:, 0] = lab_centers_normalized[:, 0] * 100.0  # L
-        lab_centers[:, 1] = (lab_centers_normalized[:, 1] * 256.0) - 128  # a
-        lab_centers[:, 2] = (lab_centers_normalized[:, 2] * 256.0) - 128  # b
+        lab_centers_normalized = kmeans.cluster_centers_ / weights
+        lab_centers = np.empty_like(lab_centers_normalized)
+        lab_centers[:, 0] = lab_centers_normalized[:, 0] * 100.0
+        lab_centers[:, 1] = (lab_centers_normalized[:, 1] * 256.0) - 128
+        lab_centers[:, 2] = (lab_centers_normalized[:, 2] * 256.0) - 128
         
-        # Ordina i colori per frequenza
+        # Ordina per frequenza
         unique, counts = np.unique(kmeans.labels_, return_counts=True)
         color_freq = list(zip(lab_centers, counts))
         color_freq.sort(key=lambda x: x[1], reverse=True)
         
-        # Converti i centri LAB in RGB
-        colors_rgb = []
-        for lab_center, _ in color_freq:
-            rgb_color = lab_to_rgb(lab_center)
-            colors_rgb.append(rgb_color)
-        
-        # Estrai complementari
-        complementars = self.extract_colors_complementars(colors_rgb)
+        # Converti in RGB e calcola complementari
+        colors_rgb = [lab_to_rgb(center) for center, _ in color_freq]
+        complementars = [get_complementary_color_rgb(c) for c in colors_rgb]
         
         return {
             'colors': colors_rgb,
             'complementars': complementars
         }
-
-    def extract_colors_complementars(self, colors: List[Tuple[int, int, int]]) -> List[Tuple[int, int, int]]:
-        """Estrae i colori complementari"""
-        complementary = []
-        
-        for color in colors:
-            comp = get_complementary_color_rgb(color)
-            complementary.append(comp)
-        
-        return complementary

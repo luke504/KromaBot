@@ -138,3 +138,63 @@ def get_hsl_analysis(color):
         'lightness_category': l_category,
         'hue_category': hue_category
     }
+
+def get_luminance(rgb: Tuple[int, int, int]) -> float:
+    """
+    Calcola la luminanza relativa secondo WCAG 2.1
+    Formula: https://www.w3.org/TR/WCAG21/#dfn-relative-luminance
+    """
+    r, g, b = [x / 255.0 for x in rgb]
+    
+    # Applica gamma correction
+    r = r / 12.92 if r <= 0.03928 else ((r + 0.055) / 1.055) ** 2.4
+    g = g / 12.92 if g <= 0.03928 else ((g + 0.055) / 1.055) ** 2.4
+    b = b / 12.92 if b <= 0.03928 else ((b + 0.055) / 1.055) ** 2.4
+    
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def get_contrast_ratio(color1: Tuple[int, int, int], color2: Tuple[int, int, int]) -> float:
+    """
+    Calcola il rapporto di contrasto tra due colori secondo WCAG 2.1
+    Restituisce valore tra 1:1 (nessun contrasto) e 21:1 (massimo contrasto)
+    """
+    l1 = get_luminance(color1)
+    l2 = get_luminance(color2)
+    
+    lighter = max(l1, l2)
+    darker = min(l1, l2)
+    
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+def check_wcag_compliance(
+    foreground: Tuple[int, int, int], 
+    background: Tuple[int, int, int]
+) -> Dict[str, any]:
+    """
+    Verifica la conformità WCAG per una combinazione testo/sfondo
+    
+    Returns:
+        Dict con:
+        - ratio: rapporto di contrasto
+        - aa_normal: bool (minimo 4.5:1)
+        - aa_large: bool (minimo 3:1 per testo grande >=18pt o >=14pt bold)
+        - aaa_normal: bool (minimo 7:1)
+        - aaa_large: bool (minimo 4.5:1 per testo grande)
+    """
+    ratio = get_contrast_ratio(foreground, background)
+    
+    return {
+        'ratio': round(ratio, 2),
+        'aa_normal': ratio >= 4.5,
+        'aa_large': ratio >= 3.0,
+        'aaa_normal': ratio >= 7.0,
+        'aaa_large': ratio >= 4.5,
+        'pass_rate': sum([
+            ratio >= 4.5,  # AA normal
+            ratio >= 3.0,  # AA large
+            ratio >= 7.0,  # AAA normal
+            ratio >= 4.5   # AAA large
+        ]) / 4  # Percentuale di test superati
+    }

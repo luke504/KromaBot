@@ -1,6 +1,7 @@
 import json
 import os
 import logging
+from typing import List, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -48,3 +49,33 @@ class UserPreferences:
     def get_all_preferences(self):
         """Ottiene tutte le preferenze (per debug)"""
         return self.preferences
+
+    def set_last_colors(self, user_id: int, colors: List[Tuple[int, int, int]]):
+        """Salva gli ultimi colori estratti per l'utente"""
+        user_key = str(user_id)
+        
+        # Crea il dizionario delle preferenze se non esiste
+        if user_key not in self.preferences:
+            self.preferences[user_key] = {}
+        
+        # Salva i colori
+        self.preferences[user_key]['last_colors'] = colors
+        self.save_preferences()
+
+    def get_last_colors(self, user_id: int) -> List[Tuple[int, int, int]]:
+        """Recupera gli ultimi colori estratti per l'utente"""
+        user_key = str(user_id)
+        prefs = self.preferences.get(user_key, {})
+        colors = prefs.get('last_colors', [])
+        
+        # Converte le liste in tuple e assicura che i valori siano interi
+        # Questo è necessario perché JSON serializza le tuple come liste
+        # e potrebbe convertire i numeri in stringhe
+        result = []
+        for color in colors:
+            if isinstance(color, (list, tuple)) and len(color) == 3:
+                # Converte ogni componente in intero
+                rgb_tuple = tuple(int(c) for c in color)
+                result.append(rgb_tuple)
+        
+        return result
