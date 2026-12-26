@@ -1,16 +1,18 @@
-from venv import logger
+import logging
 from telegram import Update, InlineKeyboardMarkup, InlineKeyboardButton
 from telegram.ext import ContextTypes
-from typing import Dict, Any
 
-from utils import user_preferences
+from utils.user_preferences import UserPreferences
+
+logger = logging.getLogger(__name__)
+
 
 class CommandHandlers:
     """Gestisce i comandi del bot"""
     
-    def __init__(self, config, user_preferences: user_preferences.UserPreferences):
+    def __init__(self, config, user_preferences: UserPreferences):
         self.config = config
-        self.default_colors = config.default_colors  # Nome più chiaro
+        self.default_colors = config.default_colors
         self.max_colors = config.max_colors
         self.min_colors = config.min_colors
         self.user_prefs = user_preferences
@@ -27,31 +29,42 @@ class CommandHandlers:
     
     def _create_colors_menu(self, user_id: int = None) -> InlineKeyboardMarkup:
         """Crea il menu per selezione numero colori"""
+        # Calcolo UNA SOLA VOLTA fuori dal loop
+        current_num = (
+            self.user_prefs.get_num_colors(user_id, self.default_colors)
+            if user_id else self.default_colors
+        )
+        
         keyboard = []
-        # Crea pulsanti per i numeri di colori
         for i in range(self.min_colors, self.max_colors + 1, 2):
             row = []
             if i <= self.max_colors:
-                # Controlla se questo è il numero corrente dell'utente
-                current_num = self.user_prefs.get_num_colors(user_id, self.default_colors) if user_id else self.default_colors
                 emoji = "✅ " if i == current_num else ""
-                row.append(InlineKeyboardButton(f"{emoji}{i} colori", callback_data=f'colors_{i}'))
+                row.append(InlineKeyboardButton(
+                    f"{emoji}{i} colori",
+                    callback_data=f'colors_{i}'
+                ))
             if i + 1 <= self.max_colors:
-                current_num = self.user_prefs.get_num_colors(user_id, self.default_colors) if user_id else self.default_colors
                 emoji = "✅ " if (i + 1) == current_num else ""
-                row.append(InlineKeyboardButton(f"{emoji}{i+1} colori", callback_data=f'colors_{i+1}'))
+                row.append(InlineKeyboardButton(
+                    f"{emoji}{i+1} colori",
+                    callback_data=f'colors_{i+1}'
+                ))
             keyboard.append(row)
-        keyboard.append([InlineKeyboardButton("↩️ Torna al menu", callback_data='back_to_menu')])
+        
+        keyboard.append([InlineKeyboardButton(
+            "↩️ Torna al menu",
+            callback_data='back_to_menu'
+        )])
         return InlineKeyboardMarkup(keyboard)
     
     async def start(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         """Gestisce il comando /start"""
-        if update.message is None:
-            logger.warning("Update.message is None in /start")
+        user = self._get_user(update)
+        if not user:
+            logger.warning("Impossibile identificare l'utente in /start")
             return
         
-        user = update.message.from_user
-        # Ottieni il numero corrente di colori per l'utente
         current_colors = self.user_prefs.get_num_colors(user.id, self.default_colors)
         
         welcome_text = (
@@ -67,22 +80,10 @@ class CommandHandlers:
         )
         
         reply_markup = self._create_main_menu()
-        
-        if update.message:
-            await update.message.reply_text(
-                welcome_text, 
-                parse_mode='Markdown',
-                reply_markup=reply_markup
-            )
-        elif update.callback_query:
-            await update.callback_query.message.edit_text(
-                welcome_text,
-                parse_mode='Markdown',
-                reply_markup=reply_markup
-            )
+        await self._send_or_edit_message(update, welcome_text, reply_markup)
     
     async def help_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-        """Gestisce il comando /help"""
+        """Gestisce il comando /help - ORA FUNZIONA ANCHE DA CALLBACK"""
         help_text = (
             "📖 *Come usare il bot:*\n\n"
             "1. *Inviami una foto* - Estraggo automaticamente i colori dominanti\n"
@@ -91,16 +92,15 @@ class CommandHandlers:
             "3. *Formati supportati* - JPEG, PNG, WebP\n\n"
             "Il bot utilizza algoritmi di machine learning per identificare i colori più rappresentativi."
         )
-        await update.message.reply_text(help_text, parse_mode='Markdown')
+        
+        # FIX CRITICO: usa helper che gestisce sia message che callback_query
+        await self._send_or_edit_message(update, help_text)
     
     async def set_user_colors(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
         """Gestisce il comando /colors per impostare il numero di colori"""
-        # Gestione sia per comando /colors che per callback
-        if update.message:
-            user = update.message.from_user
-        elif update.callback_query:
-            user = update.callback_query.from_user
-        else:
+        user = self._get_user(update)
+        if not user:
+            logger.warning("Impossibile identificare l'utente in /colors")
             return
         
         user_id = user.id
@@ -110,7 +110,6 @@ class CommandHandlers:
             try:
                 num_colors = int(context.args[0])
                 if self.min_colors <= num_colors <= self.max_colors:
-                    # Salva nelle preferenze persistenti
                     self.user_prefs.set_num_colors(user_id, num_colors)
                     logger.info(f"Utente {user_id} ha impostato {num_colors} colori via comando")
                     
@@ -144,19 +143,7 @@ class CommandHandlers:
         )
         
         reply_markup = self._create_colors_menu(user_id)
-        
-        if update.message:
-            await update.message.reply_text(
-                colors_text,
-                parse_mode='Markdown',
-                reply_markup=reply_markup
-            )
-        elif update.callback_query:
-            await update.callback_query.message.edit_text(
-                colors_text,
-                parse_mode='Markdown',
-                reply_markup=reply_markup
-            )
+        await self._send_or_edit_message(update, colors_text, reply_markup)
     
     def get_num_colors_for_user(self, user_id: int) -> int:
         """Restituisce il numero di colori per l'utente"""
@@ -168,11 +155,9 @@ class CommandHandlers:
         user = query.from_user
         
         if self.min_colors <= num_colors <= self.max_colors:
-            # Salva nelle preferenze persistenti
             self.user_prefs.set_num_colors(user.id, num_colors)
             logger.info(f"Utente {user.id} ha impostato {num_colors} colori via menu")
             
-            # Aggiorna il menu mostrando il nuovo valore selezionato
             colors_text = (
                 f"✅ *Numero di colori impostato a: {num_colors}*\n\n"
                 f"Seleziona quanti colori vuoi estrarre dalle immagini:\n"
@@ -192,3 +177,38 @@ class CommandHandlers:
                 f"❌ Numero non valido. Deve essere tra {self.min_colors} e {self.max_colors}",
                 show_alert=True
             )
+    
+    # === HELPER METHODS (DRY - Don't Repeat Yourself) ===
+    
+    def _get_user(self, update: Update):
+        """Estrae l'utente da update.message o update.callback_query"""
+        if update.message:
+            return update.message.from_user
+        elif update.callback_query:
+            return update.callback_query.from_user
+        return None
+    
+    async def _send_or_edit_message(
+        self,
+        update: Update,
+        text: str,
+        reply_markup: InlineKeyboardMarkup = None
+    ) -> None:
+        """
+        Invia un nuovo messaggio o modifica quello esistente.
+        Gestisce automaticamente sia comandi che callback.
+        """
+        if update.message:
+            await update.message.reply_text(
+                text,
+                parse_mode='Markdown',
+                reply_markup=reply_markup
+            )
+        elif update.callback_query:
+            await update.callback_query.message.edit_text(
+                text,
+                parse_mode='Markdown',
+                reply_markup=reply_markup
+            )
+        else:
+            logger.warning("Update non contiene né message né callback_query")
