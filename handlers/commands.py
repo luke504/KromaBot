@@ -2,6 +2,7 @@ import json
 import logging
 import os
 import tempfile
+from telegram.error import BadRequest
 from services.accessibility_checker import AccessibilityChecker
 from services.css_generator import CSSFormat, CSSGenerator
 from services.figma_exporter import FigmaExporter
@@ -233,11 +234,21 @@ class CommandHandlers:
                 reply_markup=reply_markup
             )
         elif update.callback_query:
-            await update.callback_query.message.edit_text(
-                text,
-                parse_mode=parse_mode,
-                reply_markup=reply_markup
-            )
+            try:
+                await update.callback_query.message.edit_text(
+                    text,
+                    parse_mode=parse_mode,
+                    reply_markup=reply_markup
+                )
+            except BadRequest as e:
+                # Il messaggio originale non è modificabile (cancellato, non modificato,
+                # o troppo vecchio). Invia un nuovo messaggio invece di far fallire l'update.
+                logger.info(f"edit_text non possibile, invio nuovo messaggio: {e}")
+                await update.callback_query.message.reply_text(
+                    text,
+                    parse_mode=parse_mode,
+                    reply_markup=reply_markup
+                )
         else:
             logger.warning("Update non contiene né message né callback_query")
 
@@ -417,10 +428,11 @@ class CommandHandlers:
             finally:
                 os.unlink(temp_path)
         else:
+            lang = "json" if format_type == CSSFormat.JSON else "css"
             header = (
                 "🎨 *CSS della palette*\n"
                 f"Colori: {len(colors)}\n"
                 f"Formato: `{format_type.value}`\n\n"
-                f"```css\n{content}\n```"
+                f"```{lang}\n{content}\n```"
             )
             await self._send_or_edit_message(update, header)
