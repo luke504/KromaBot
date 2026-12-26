@@ -26,7 +26,6 @@ class ColorPaletteBot:
     def __init__(self):
         # Configurazione
         self.config = BotConfig.from_env()
-        self.user_settings: Dict[int, Dict] = {} 
         # Servizi
         self.color_extractor = ColorExtractor(self.config.max_image_size)
         self.palette_generator = PaletteGenerator()
