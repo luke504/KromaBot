@@ -7,3 +7,5 @@ lib64
 .env
 pyvenv.cfg
 fly.toml
+bot_data
+user_preferences.json
