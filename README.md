@@ -9,11 +9,31 @@ KromaBot è un bot avanzato per Telegram progettato per designer, sviluppatori e
 
 ## ✨ Funzionalità Principali
 
-*   **Estrazione Colori da Immagine:** Analisi intelligente dei colori dominanti tramite algoritmi di clustering.
-*   **Generazione Palette:** Creazione di combinazioni cromatiche bilanciate.
-*   **Analisi HSL:** Conversione e analisi approfondita nello spazio colore Hue, Saturation, Lightness.
-*   **Export CSS:** Generazione automatica di variabili CSS basate sulla palette estratta.
-*   **Gestione Preferenze:** Salvataggio delle impostazioni personalizzate per ogni utente.
+*   **Estrazione Colori Intelligente:** Algoritmo di clustering K-Means nello spazio colore LAB per risultati superiori.
+*   **Analisi Accessibilità (WCAG 2.1):** Verifica automatica del contrasto testo/sfondo per tutte le combinazioni della palette.
+*   **Rilevamento Armonie:** Identifica automaticamente schemi cromatici (complementari, triadici, analoghi, ecc.).
+*   **Export Multi-Formato:** Generazione istantanea di variabili CSS, SCSS, LESS, configurazioni Tailwind e Design Tokens per Figma.
+*   **Gestione Preferenze:** Persistenza dei dati utente su database SQLite.
+
+## 🤖 Comandi Disponibili
+
+| Comando | Descrizione |
+|---|---|
+| `/start` | Mostra il menu principale interattivo e il messaggio di benvenuto. |
+| `/help` | Guida rapida all'utilizzo del bot. |
+| `/colors <numero>` | Imposta il numero di colori da estrarre (es. `/colors 5`). |
+| `/css [format] [flags]` | Genera ed esporta il codice della palette (vedi dettagli sotto). |
+| `/accessibility` | Analizza il contrasto WCAG e suggerisce le migliori coppie testo/sfondo. |
+| `/harmony` | Identifica l'armonia cromatica dominante e fornisce consigli d'uso. |
+| `/figma` | Esporta la palette in formato JSON (Design Tokens compatibili con Figma). |
+
+### 📝 Focus sul comando `/css`
+Il comando `/css` è estremamente flessibile e permette di generare codice pronto per l'uso in diversi formati:
+
+*   **Formati supportati:** `css` (default), `scss`, `less`, `tailwind`, `json`
+*   **Flags opzionali:**
+    *   `--hue`: Assegna nomi ai colori basati sulla loro tonalità (es. `red-01`, `blue-02`).
+    *   `--no-dedupe`: Mantiene eventuali colori duplicati (di default vengono rimossi per pulizia del codice).
 
 ## 🛠️ Stack Tecnologico
 
@@ -66,11 +86,11 @@ I file `railway.json` e `Procfile` gestiscono automaticamente l'avvio del serviz
 I contributi sono altamente apprezzati. Per proporre modifiche o segnalare anomalie:
 1. Effettui il fork del progetto.
 2. Crei un branch per la Sua feature (`git checkout -b feature/NomeFeature`).
-3. Committi le modifiche (`git commit -m 'Aggiunta nuova feature'`).
+3. Committi le modifiche (`git commit -m 'feat: aggiunta nuova feature'`).
 4. Effettui il push del branch (`git push origin feature/NomeFeature`).
 5. Apra una Pull Request.
 
-La invito a leggere il file `CONTRIBUTING.md` per le linee guida complete.
+La invito a leggere il file `CONTRIBUTING.md` per le linee guida complete e ad eseguire la suite di test con `pytest` prima di sottomettere il codice.
 
 ## 👤 Autore
 
