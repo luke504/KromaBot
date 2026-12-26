@@ -40,7 +40,6 @@ Il comando `/css` è estremamente flessibile e permette di generare codice pront
 *   **Linguaggio:** Python 3.10+
 *   **Framework Bot:** `python-telegram-bot`
 *   **Elaborazione Immagini:** `Pillow` (PIL)
-*   **Infrastruttura:** Deploy automatizzato tramite Railway (`railway.json`, `Procfile`)
 
 ## 🚀 Installazione e Avvio Locale
 
@@ -75,11 +74,6 @@ cp .env.example .env
 ```bash
 python main.py
 ```
-
-## ☁️ Deployment su Railway
-
-Il progetto è pre-configurato per il deployment continuo su [Railway](https://railway.app/). 
-I file `railway.json` e `Procfile` gestiscono automaticamente l'avvio del servizio. È sufficiente collegare il repository GitHub al proprio account Railway e impostare la variabile d'ambiente `TELEGRAM_BOT_TOKEN` nel pannello di controllo della piattaforma.
 
 ## 🤝 Contribuire
 

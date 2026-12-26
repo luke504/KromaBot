@@ -13,7 +13,6 @@
 
 # File sensibili e variabili d'ambiente
 **/.env
-**/config.py # Solo se contiene segreti hardcoded, altrimenti valuti l'uso di .env
 
 # Dati dinamici
 **/user_preferences.json
