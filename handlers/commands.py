@@ -369,70 +369,148 @@ class CommandHandlers:
         import os
         os.unlink(temp_path)
 
-    async def css_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-        """Comando /css - genera il CSS (o i token) dell'ultima palette"""
+    async def css_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        """Comando /css - Genera variabili CSS dalla palette"""
         user = self._get_user(update)
         if not user:
             return
-
+        
         last_colors = self.user_prefs.get_last_colors(user.id)
+        
         if not last_colors:
             await self._send_or_edit_message(
                 update,
                 "❌ Nessuna palette trovata. Invia prima una foto!",
                 reply_markup=InlineKeyboardMarkup([[
-                    InlineKeyboardButton("🎨 Invia una foto", callback_data='upload_photo')
+                    InlineKeyboardButton("↩️ Torna al menu", callback_data='back_to_menu')
                 ]])
             )
             return
-
+        
+        # Converte e valida i colori
         colors = [tuple(int(c) for c in color) for color in last_colors]
-
-        format_type = CSSFormat.CSS_CUSTOM_PROPERTIES
-        if context.args:
-            arg = context.args[0].lower()
-            if arg in ("json", "tokens"):
-                format_type = CSSFormat.JSON
-            elif arg in ("tailwind", "tw"):
-                format_type = CSSFormat.TAILWIND_CONFIG
-
-        try:
-            content = self.css_generator.generate_css_text(colors, format_type)
-        except Exception as e:
-            logger.error(f"Errore generazione CSS per {user.id}: {e}", exc_info=True)
+        
+        if len(colors) < 3:
             await self._send_or_edit_message(
                 update,
-                "❌ Non riesco a generare il CSS. Riprova."
+                f"⚠️ Palette con solo {len(colors)} colori.\n"
+                f"Servono almeno 3 colori per generare CSS.\n\n"
+                f"Invia un'altra foto o aumenta il numero con /colors."
             )
             return
-
-        if len(content) > 3500:
-            with tempfile.NamedTemporaryFile(
-                mode='w', suffix='.css', delete=False, encoding='utf-8'
-            ) as f:
-                f.write(content)
-                temp_path = f.name
-            try:
-                if update.message:
-                    await update.message.reply_document(
-                        document=open(temp_path, 'rb'),
-                        filename='palette.css',
-                        caption="🎨 CSS generato (file)"
+        
+        # === PARSING ARGOMENTI ===
+        format_type = CSSFormat.CSS_CUSTOM_PROPERTIES
+        naming_strategy = "sequential"  # Default
+        dedupe = True                    # ✅ Deduplicazione ATTIVA di default
+        
+        valid_formats = {
+            'json': CSSFormat.JSON,
+            'scss': CSSFormat.SCSS_VARIABLES,
+            'less': CSSFormat.LESS_VARIABLES,
+            'tailwind': CSSFormat.TAILWIND_CONFIG,
+            'css': CSSFormat.CSS_CUSTOM_PROPERTIES
+        }
+        
+        notes = []  # Note da mostrare all'utente
+        
+        if context.args:
+            for arg in context.args:
+                arg_lower = arg.lower()
+                
+                # Gestione flags
+                if arg_lower == '--hue':
+                    naming_strategy = "hue_based"
+                    notes.append("🎯 Naming per tonalità")
+                elif arg_lower == '--seq':
+                    naming_strategy = "sequential"
+                    notes.append("🔢 Naming sequenziale")
+                elif arg_lower == '--no-dedupe':
+                    dedupe = False
+                    notes.append("⚠️ Deduplicazione disattivata")
+                # Gestione formato
+                elif arg_lower in valid_formats:
+                    format_type = valid_formats[arg_lower]
+                else:
+                    # Argomento non riconosciuto: suggerimento
+                    await self._send_or_edit_message(
+                        update,
+                        f"❓ Argomento non riconosciuto: `{arg}`\n\n"
+                        f"*Formati disponibili:* json, scss, less, tailwind\n"
+                        f"*Flags disponibili:* `--hue`, `--seq`, `--no-dedupe`\n\n"
+                        f"*Esempi:*\n"
+                        f"`/css json --hue`\n"
+                        f"`/css tailwind --no-dedupe`"
                     )
-                elif update.callback_query:
-                    await update.callback_query.message.reply_document(
-                        document=open(temp_path, 'rb'),
-                        filename='palette.css',
-                        caption="🎨 CSS generato (file)"
-                    )
-            finally:
-                os.unlink(temp_path)
+                    return
+        
+        # Conta i duplicati PRIMA della generazione (per info all'utente)
+        duplicates_count = len(colors) - len(set(colors))
+        
+        # Genera le variabili CSS
+        css_content = self.css_generator.generate_css_variables(
+            colors,
+            format_type=format_type,
+            naming_strategy=naming_strategy,
+            dedupe=dedupe
+        )
+        
+        # Prepara il contenuto in base al formato
+        if format_type == CSSFormat.JSON:
+            import json
+            content_str = json.dumps(css_content, indent=2)
+            fence = "json"
+        elif format_type == CSSFormat.TAILWIND_CONFIG:
+            content_str = css_content
+            fence = "javascript"
+        elif format_type == CSSFormat.SCSS_VARIABLES:
+            content_str = css_content
+            fence = "scss"
+        elif format_type == CSSFormat.LESS_VARIABLES:
+            content_str = css_content
+            fence = "less"
         else:
-            lang = "json" if format_type == CSSFormat.JSON else "css"
-            header = (
-                "🎨 *CSS della palette*\n"
-                f"Colori: {len(colors)}\n"
-                f"Formato: `{format_type.value}`\n\n"
-                f"```{lang}\n{content}\n```"
+            content_str = css_content
+            fence = "css"
+        
+        # Costruisci l'intestazione con le note
+        header_lines = [f"🎨 *Variabili CSS generate*"]
+        
+        if dedupe and duplicates_count > 0:
+            header_lines.append(
+                f"✅ Rimossi {duplicates_count} colori duplicati"
             )
-            await self._send_or_edit_message(update, header)
+        elif not dedupe and duplicates_count > 0:
+            header_lines.append(
+                f"⚠️ {duplicates_count} colori duplicati presenti"
+            )
+        
+        if notes:
+            header_lines.extend(notes)
+        
+        header = "\n".join(header_lines)
+        
+        # Output: file se troppo lungo, altrimenti messaggio inline
+        if len(content_str) > 3500:
+            import io
+            extension_map = {
+                CSSFormat.CSS_CUSTOM_PROPERTIES: 'css',
+                CSSFormat.SCSS_VARIABLES: 'scss',
+                CSSFormat.LESS_VARIABLES: 'less',
+                CSSFormat.TAILWIND_CONFIG: 'js',
+                CSSFormat.JSON: 'json'
+            }
+            extension = extension_map.get(format_type, 'txt')
+            
+            file_bytes = io.BytesIO(content_str.encode('utf-8'))
+            file_bytes.seek(0)
+            file_bytes.name = f"palette.{extension}"
+            
+            await update.message.reply_document(
+                document=file_bytes,
+                caption=header,
+                parse_mode='Markdown'
+            )
+        else:
+            response = f"{header}\n\n```{fence}\n{content_str}\n```"
+            await self._send_or_edit_message(update, response)
