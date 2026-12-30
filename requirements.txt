@@ -22,3 +22,5 @@ threadpoolctl==3.8.0
 tifffile==2026.12.12
 typing_extensions==4.16.0
 webcolors==25.10.0
+pytest>=8.0.0
+pytest-asyncio>=0.23.0

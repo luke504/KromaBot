@@ -9,3 +9,4 @@ pyvenv.cfg
 fly.toml
 bot_data
 user_preferences.json
+.vscode/settings.json

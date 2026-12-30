@@ -81,14 +81,14 @@ def hsl_to_rgb(hsl: Tuple[float, float, float]) -> Tuple[int, int, int]:
     """Converte HSL a RGB"""
     h, s, l = hsl
     r, g, b = colorsys.hls_to_rgb(h / 360.0, l / 100.0, s / 100.0)
-    return int(r * 255), int(g * 255), int(b * 255)
+    return round(r * 255), round(g * 255), round(b * 255)
 
 
 def hsv_to_rgb(hsv: Tuple[float, float, float]) -> Tuple[int, int, int]:
     """Converte HSV a RGB"""
     h, s, v = hsv
     r, g, b = colorsys.hsv_to_rgb(h / 360.0, s / 100.0, v / 100.0)
-    return int(r * 255), int(g * 255), int(b * 255)
+    return round(r * 255), round(g * 255), round(b * 255)
 
 
 def format_hsl(hsl: Tuple[float, float, float]) -> str:
