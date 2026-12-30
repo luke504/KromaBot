@@ -61,6 +61,8 @@ class UserPreferences:
                     ]
                     if colors:
                         self.database.set_last_colors(user_id, colors)
+                if 'lang' in data and data['lang']:
+                    self.database.set_lang(user_id, str(data['lang']))
             import os
             os.remove(self.filename)
             logger.info(f"Migrazione JSON -> SQLite completata ({len(self.preferences)} utenti)")

@@ -35,14 +35,12 @@ class ColorPaletteBot:
         self.palette_generator = PaletteGenerator()
         self.user_prefs = UserPreferences(database=Database())
 
-        # Handlers
-        user_prefs = UserPreferences(database=Database())
-        self.command_handlers = CommandHandlers(self.config, user_prefs)
+        self.command_handlers = CommandHandlers(self.config, self.user_prefs)
         self.message_handlers = MessageHandlers(
             self.config, 
             self.color_extractor, 
             self.palette_generator,
-            user_prefs
+            self.user_prefs
         )
         
         # Applicazione Telegram
