@@ -23,11 +23,34 @@ class Database:
                     user_id INTEGER PRIMARY KEY,
                     num_colors INTEGER DEFAULT 6,
                     last_colors TEXT,
-                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    lang TEXT DEFAULT 'it'
                 )
             """)
             conn.commit()
-    
+
+    def get_lang(self, user_id: int, default: str = 'it') -> str:
+        """Recupera la lingua preferita dall'utente"""
+        with sqlite3.connect(self.db_path) as conn:
+            cursor = conn.execute(
+                "SELECT lang FROM user_preferences WHERE user_id = ?",
+                (user_id,)
+            )
+            row = cursor.fetchone()
+            return row[0] if row and row[0] else default
+
+    def set_lang(self, user_id: int, lang: str):
+        """Imposta la lingua preferita dall'utente"""
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute("""
+                INSERT INTO user_preferences (user_id, lang, updated_at)
+                VALUES (?, ?, CURRENT_TIMESTAMP)
+                ON CONFLICT(user_id) DO UPDATE SET
+                    lang = excluded.lang,
+                    updated_at = CURRENT_TIMESTAMP
+            """, (user_id, lang))
+            conn.commit()
+            
     def get_num_colors(self, user_id: int, default: int = 6) -> int:
         with sqlite3.connect(self.db_path) as conn:
             cursor = conn.execute(

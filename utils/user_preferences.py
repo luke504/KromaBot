@@ -130,3 +130,23 @@ class UserPreferences:
                     json.dump(self.preferences, f, indent=2)
             except Exception as e:
                 logger.error(f"Errore salvataggio preferenze: {e}")
+
+    def get_lang(self, user_id, default: str = 'it') -> str:
+        """Ottiene la lingua preferita dall'utente"""
+        if self.database is not None:
+            return self.database.get_lang(int(user_id), default)
+
+        user_id_str = str(user_id)
+        data = self.preferences.get(user_id_str) or self.preferences.get(int(user_id)) or {}
+        return data.get('lang', default)
+
+
+    def set_lang(self, user_id, lang: str):
+        """Imposta la lingua preferita dall'utente"""
+        if self.database is not None:
+            self.database.set_lang(int(user_id), lang)
+        else:
+            user_id_str = str(user_id)
+            self.preferences.setdefault(user_id_str, {})['lang'] = lang
+            self.save_preferences()
+        logger.info(f"Lingua aggiornata per utente {user_id}: {lang}")

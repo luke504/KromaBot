@@ -10,6 +10,7 @@ from services.harmony_detector import HarmonyDetector
 from telegram import Update, InlineKeyboardMarkup, InlineKeyboardButton
 from telegram.ext import ContextTypes
 
+from utils.translations import DEFAULT_LANG, LANGUAGE_NAMES, t
 from utils.user_preferences import UserPreferences
 
 logger = logging.getLogger(__name__)
@@ -45,12 +46,13 @@ class CommandHandlers:
             [
                 InlineKeyboardButton("🎨 CSS", callback_data='css'),
                 InlineKeyboardButton("📖 Guida", callback_data='help'),
-                InlineKeyboardButton("ℹ️ Info", callback_data='info')
+                InlineKeyboardButton("ℹ️ Info", callback_data='info'),
+                InlineKeyboardButton("🌐 Lingua", callback_data='language')
             ]
         ]
         return InlineKeyboardMarkup(keyboard)
     
-    def _create_colors_menu(self, user_id: int = None) -> InlineKeyboardMarkup:
+    def _create_colors_menu(self, user_id: int) -> InlineKeyboardMarkup:
         """Crea il menu per selezione numero colori"""
         # Calcolo UNA SOLA VOLTA fuori dal loop
         current_num = (
@@ -167,6 +169,33 @@ class CommandHandlers:
         
         reply_markup = self._create_colors_menu(user_id)
         await self._send_or_edit_message(update, colors_text, reply_markup)
+
+    def _create_language_menu(self, current_lang: str = 'it') -> InlineKeyboardMarkup:
+        keyboard = []
+        for code, name in LANGUAGE_NAMES.items():
+            emoji = "✅ " if code == current_lang else ""
+            keyboard.append([
+                InlineKeyboardButton(
+                    f"{emoji}{name}",
+                    callback_data=f'lang_{code}'
+                )
+            ])
+        keyboard.append([InlineKeyboardButton(
+            "↩️ Torna al menu",
+            callback_data='back_to_menu'
+        )])
+        return InlineKeyboardMarkup(keyboard)
+
+    async def language_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        user = self._get_user(update)
+        if not user:
+            return
+        current_lang = self.user_prefs.get_lang(user.id, DEFAULT_LANG)
+        await self._send_or_edit_message(
+            update,
+            t('language_title', current_lang),
+            reply_markup=self._create_language_menu(current_lang)
+        )
     
     def get_num_colors_for_user(self, user_id: int) -> int:
         """Restituisce il numero di colori per l'utente"""
@@ -175,7 +204,8 @@ class CommandHandlers:
     async def handle_colors_callback(self, update: Update, context: ContextTypes.DEFAULT_TYPE, num_colors: int):
         """Gestisce la callback per la selezione dei colori"""
         query = update.callback_query
-        user = query.from_user
+        if query:
+            user = query.from_user
         
         if self.min_colors <= num_colors <= self.max_colors:
             self.user_prefs.set_num_colors(user.id, num_colors)

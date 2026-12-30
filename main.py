@@ -86,7 +86,8 @@ class ColorPaletteBot:
     async def button_callback(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
         """Gestisce i callback dei pulsanti inline"""
         query = update.callback_query
-        await query.answer()
+        if query:
+            await query.answer()
         
         command_handlers = self.command_handlers        
         if query.data == 'help':
@@ -125,6 +126,16 @@ class ColorPaletteBot:
             await command_handlers.export_figma_command(update, context)
         elif query.data == 'css':
             await command_handlers.css_command(update, context)
+        elif query.data.startswith('lang_'):
+            code = query.data.split('_')[1]
+            self.user_prefs.set_lang(query.from_user.id, code)
+            await query.answer(t('language_changed', code, lang_name=LANGUAGE_NAMES[code]), show_alert=True)
+            # mostra di nuovo il menu lingue aggiornato
+            await self._send_or_edit_message(
+                update,
+                t('language_title', code),
+                reply_markup=self._create_language_menu(code)
+            )
 
 def main():
     """Funzione principale"""
