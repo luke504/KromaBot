@@ -371,8 +371,7 @@ class CommandHandlers:
         ]
 
         analysis = self.accessibility_checker.analyze_palette_accessibility(colors)
-        report = self.accessibility_checker.format_accessibility_report(analysis)
-
+        report = self.accessibility_checker.format_accessibility_report(analysis, lang)
         await self._send_or_edit_message(
             update,
             report,
