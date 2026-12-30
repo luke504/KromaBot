@@ -1,5 +1,6 @@
 import logging
-from typing import Dict
+from typing import Dict, Optional
+from telegram.error import BadRequest
 from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, filters, ContextTypes, CallbackQueryHandler, PicklePersistence
 from dotenv import load_dotenv
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
@@ -10,6 +11,8 @@ from services.color_extractor import ColorExtractor
 from services.palette_generator import PaletteGenerator
 from utils.user_preferences import UserPreferences
 from utils.database import Database
+from utils.translations import DEFAULT_LANG, LANGUAGE_NAMES, t
+
 # Carica le variabili d'ambiente
 load_dotenv()
 persistence = PicklePersistence(filepath='bot_data')
@@ -30,7 +33,8 @@ class ColorPaletteBot:
         # Servizi
         self.color_extractor = ColorExtractor(self.config.max_image_size)
         self.palette_generator = PaletteGenerator()
-        
+        self.user_prefs = UserPreferences(database=Database())
+
         # Handlers
         user_prefs = UserPreferences(database=Database())
         self.command_handlers = CommandHandlers(self.config, user_prefs)
@@ -58,6 +62,7 @@ class ColorPaletteBot:
         self.application.add_handler(CommandHandler("harmony", self.command_handlers.harmony_command))
         self.application.add_handler(CommandHandler("accessibility", self.command_handlers.accessibility_command))
         self.application.add_handler(CommandHandler("export_figma",self.command_handlers.export_figma_command))
+        self.application.add_handler(CommandHandler("language", self.command_handlers.language_command))
         # Messaggi (foto)
         self.application.add_handler(
             MessageHandler(filters.PHOTO & ~filters.COMMAND, self.message_handlers.handle_photo)
@@ -66,17 +71,81 @@ class ColorPaletteBot:
         # Error handler
         self.application.add_error_handler(self._error_handler)
     
-    async def _error_handler(self, update, context):
+    def _get_lang(self, user_id: Optional[int]) -> str:
+        """Restituisce la lingua dell'utente, con fallback a DEFAULT_LANG."""
+        if user_id is None:
+            return DEFAULT_LANG
+        try:
+            return self.user_prefs.get_lang(user_id, DEFAULT_LANG)
+        except Exception:
+            return DEFAULT_LANG
+
+    async def _safe_edit(
+        self,
+        query,
+        context: ContextTypes.DEFAULT_TYPE,
+        text: str,
+        reply_markup: Optional[InlineKeyboardMarkup] = None,
+        parse_mode: str = 'Markdown',
+    ) -> None:
+        """
+        Modifica il messaggio associato a una callback query in modo sicuro.
+        Usa l'API del bot (chat_id + message_id) per funzionare anche con
+        InaccessibleMessage. In caso di BadRequest invia un nuovo messaggio.
+        """
+        msg = query.message
+        if msg is None:
+            # Non c'è messaggio da modificare: prova a rispondere nella chat
+            if query.from_user is not None:
+                await context.bot.send_message(
+                    chat_id=query.from_user.id,
+                    text=text,
+                    parse_mode=parse_mode,
+                    reply_markup=reply_markup,
+                )
+            return
+
+        try:
+            await context.bot.edit_message_text(
+                chat_id=msg.chat.id,
+                message_id=msg.message_id,
+                text=text,
+                parse_mode=parse_mode,
+                reply_markup=reply_markup,
+            )
+        except BadRequest as e:
+            logger.info(f"edit_message_text non possibile, invio nuovo messaggio: {e}")
+            try:
+                await context.bot.send_message(
+                    chat_id=msg.chat.id,
+                    text=text,
+                    parse_mode=parse_mode,
+                    reply_markup=reply_markup,
+                )
+            except Exception as e2:
+                logger.error(f"Impossibile inviare messaggio di fallback: {e2}")
+
+    # ------------------------------------------------------------------
+    # Error handler
+    # ------------------------------------------------------------------
+    async def _error_handler(self, update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
         """Gestisce gli errori"""
         logger.error(f"Errore: {context.error}", exc_info=True)
-        
-        if update and hasattr(update, 'message') and update.message:
-            try:
-                await update.message.reply_text(
-                    "❌ Si è verificato un errore imprevisto. Riprova più tardi."
-                )
-            except:
-                pass
+
+        if not isinstance(update, Update):
+            return
+
+        user = update.effective_user
+        lang = self._get_lang(user.id if user else None)
+        message_text = t('error_generic', lang)
+
+        try:
+            if update.message is not None:
+                await update.message.reply_text(message_text)
+            elif update.callback_query is not None:
+                await update.callback_query.answer(message_text, show_alert=True)
+        except Exception:
+            pass
     
     def run(self):
         """Avvia il bot"""
@@ -86,61 +155,101 @@ class ColorPaletteBot:
     async def button_callback(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
         """Gestisce i callback dei pulsanti inline"""
         query = update.callback_query
-        if query:
-            await query.answer()
-        
-        command_handlers = self.command_handlers        
-        if query.data == 'help':
-            await command_handlers.help_command(update, context)
-        elif query.data == 'set_colors':
-            await command_handlers.set_user_colors(update, context)
-        elif query.data.startswith('colors_'):
-            num_colors = int(query.data.split('_')[1])
-            await command_handlers.handle_colors_callback(update, context, num_colors)
-        elif query.data == 'back_to_menu':
-            await command_handlers.start(update, context)
-        elif query.data == 'upload_photo':
-            await query.message.edit_text(
-                "📸 *Inviami una foto per estrarre i colori*\n\n"
-                "Puoi inviare una foto ora o tornare al menu.",
-                parse_mode='Markdown',
-                reply_markup=InlineKeyboardMarkup([[
-                    InlineKeyboardButton("↩️ Torna al menu", callback_data='back_to_menu')
-                ]])
+        if not query:
+            return
+
+        command_handlers = self.command_handlers
+        data = query.data or ""
+        ch = self.command_handlers
+        if data.startswith('lang_'):
+            code = data.split('_', 1)[1]
+            # Salva la lingua
+            try:
+                self.user_prefs.set_lang(query.from_user.id, code)
+            except Exception as e:
+                logger.error(f"Errore set_lang per {query.from_user.id}: {e}")
+
+            # Alert di conferma
+            lang_name = LANGUAGE_NAMES.get(code, code)
+            await query.answer(
+                t('language_changed', code, lang_name=lang_name),
+                show_alert=True,
             )
-        elif query.data == 'info':
-            await query.message.edit_text(
-                "ℹ️ *Informazioni sul bot*\n\n"
-                "Questo bot estrae palette di colori da immagini usando algoritmi avanzati.\n\n"
-                "Sviluppato con ❤️ per designer e creativi.",
-                parse_mode='Markdown',
-                reply_markup=InlineKeyboardMarkup([[
-                    InlineKeyboardButton("↩️ Torna al menu", callback_data='back_to_menu')
-                ]])
-            )
-        elif query.data == 'accessibility':
-            await command_handlers.accessibility_command(update, context)
-        elif query.data == 'harmony':
-            await command_handlers.harmony_command(update, context)
-        elif query.data == 'export_figma':
-            await command_handlers.export_figma_command(update, context)
-        elif query.data == 'css':
-            await command_handlers.css_command(update, context)
-        elif query.data.startswith('lang_'):
-            code = query.data.split('_')[1]
-            self.user_prefs.set_lang(query.from_user.id, code)
-            await query.answer(t('language_changed', code, lang_name=LANGUAGE_NAMES[code]), show_alert=True)
-            # mostra di nuovo il menu lingue aggiornato
-            await self._send_or_edit_message(
-                update,
+
+            # Aggiorna il menu lingue
+            await self._safe_edit(
+                query,
+                context,
                 t('language_title', code),
-                reply_markup=self._create_language_menu(code)
+                reply_markup=ch._create_language_menu(code),
             )
+            return
+
+        # Per tutti gli altri rami: answer "silenzioso" di default
+        await query.answer()
+
+        if data == 'help':
+            await ch.help_command(update, context)
+
+        elif data == 'set_colors':
+            await ch.set_user_colors(update, context)
+
+        elif data.startswith('colors_'):
+            try:
+                num_colors = int(data.split('_', 1)[1])
+            except (ValueError, IndexError):
+                logger.warning(f"Callback colors_ non valida: {data}")
+                return
+            await ch.handle_colors_callback(update, context, num_colors)
+
+        elif data == 'back_to_menu':
+            await ch.start(update, context)
+
+        elif data == 'upload_photo':
+            lang = self._get_lang(query.from_user.id)
+            await self._safe_edit(
+                query,
+                context,
+                t('upload_photo_text', lang),
+                reply_markup=InlineKeyboardMarkup([[
+                    InlineKeyboardButton(t('menu_back', lang), callback_data='back_to_menu')
+                ]]),
+            )
+
+        elif data == 'info':
+            lang = self._get_lang(query.from_user.id)
+            await self._safe_edit(
+                query,
+                context,
+                t('info_text', lang),
+                reply_markup=InlineKeyboardMarkup([[
+                    InlineKeyboardButton(t('menu_back', lang), callback_data='back_to_menu')
+                ]]),
+            )
+
+        elif data == 'accessibility':
+            await ch.accessibility_command(update, context)
+
+        elif data == 'harmony':
+            await ch.harmony_command(update, context)
+
+        elif data == 'export_figma':
+            await ch.export_figma_command(update, context)
+
+        elif data == 'language':
+            await ch.language_command(update, context)
+
+        elif data == 'css':
+            await ch.css_command(update, context)
+
+        else:
+            logger.warning(f"Callback data non riconosciuta: {data}")
 
 def main():
     """Funzione principale"""
     bot = ColorPaletteBot()
     bot.run()
+
 
 if __name__ == '__main__':
     main()

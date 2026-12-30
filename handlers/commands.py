@@ -31,24 +31,17 @@ class CommandHandlers:
         self.css_generator = CSSGenerator()
 
     
-    def _create_main_menu(self) -> InlineKeyboardMarkup:
-        """Crea il menu principale con pulsanti inline"""
+    def _create_main_menu(self, lang: str = DEFAULT_LANG) -> InlineKeyboardMarkup:
         keyboard = [
-            [InlineKeyboardButton("🎨 Invia una foto", callback_data='upload_photo')],
-            [
-                InlineKeyboardButton("⚙️ Numero colori", callback_data='set_colors'),
-                InlineKeyboardButton("♿ Accessibilità", callback_data='accessibility')
-            ],
-            [
-                InlineKeyboardButton("🎯 Armonia", callback_data='harmony'),
-                InlineKeyboardButton("📤 Export Figma", callback_data='export_figma')
-            ],
-            [
-                InlineKeyboardButton("🎨 CSS", callback_data='css'),
-                InlineKeyboardButton("📖 Guida", callback_data='help'),
-                InlineKeyboardButton("ℹ️ Info", callback_data='info'),
-                InlineKeyboardButton("🌐 Lingua", callback_data='language')
-            ]
+            [InlineKeyboardButton(t('menu_send_photo', lang), callback_data='upload_photo')],
+            [InlineKeyboardButton(t('menu_num_colors', lang), callback_data='set_colors'),
+            InlineKeyboardButton(t('menu_accessibility', lang), callback_data='accessibility')],
+            [InlineKeyboardButton(t('menu_harmony', lang), callback_data='harmony'),
+            InlineKeyboardButton(t('menu_export_figma', lang), callback_data='export_figma')],
+            [InlineKeyboardButton(t('menu_css', lang), callback_data='css'),
+            InlineKeyboardButton(t('menu_help', lang), callback_data='help'),
+            InlineKeyboardButton(t('menu_info', lang), callback_data='info'),
+            InlineKeyboardButton(t('language_title', lang), callback_data='language')],
         ]
         return InlineKeyboardMarkup(keyboard)
     
@@ -86,6 +79,8 @@ class CommandHandlers:
     async def start(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         """Gestisce il comando /start"""
         user = self._get_user(update)
+        if not user: return
+        lang = self.user_prefs.get_lang(user.id, DEFAULT_LANG)
         if not user:
             logger.warning("Impossibile identificare l'utente in /start")
             return
@@ -93,19 +88,12 @@ class CommandHandlers:
         current_colors = self.user_prefs.get_num_colors(user.id, self.default_colors)
         
         welcome_text = (
-            "🎨 *Benvenuto nel Color Palette Bot!*\n\n"
-            "Inviami una foto e io ti estrarrò una palette di colori dominanti.\n\n"
-            "*Impostazioni attuali:*\n"
-            f"• Colori estratti: {current_colors}\n\n"
-            "*Comandi disponibili:*\n"
-            "/start - Messaggio di benvenuto\n"
-            "/help - Guida all'uso\n"
-            f"/colors <numero> - Imposta il numero di colori ({self.min_colors}-{self.max_colors})\n\n"
-            "*Esempio:* `/colors 5` per 5 colori"
+            t('welcome_title', lang) + "\n\n" +
+            t('welcome_body', lang) +
+            t('settings_current', lang, num_colors=current_colors) +
+            t('welcome_commands', lang, min_colors=self.min_colors, max_colors=self.max_colors)
         )
-        
-        reply_markup = self._create_main_menu()
-        await self._send_or_edit_message(update, welcome_text, reply_markup)
+        await self._send_or_edit_message(update, welcome_text, self._create_main_menu(lang))
     
     async def help_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         """Gestisce il comando /help - ORA FUNZIONA ANCHE DA CALLBACK"""
@@ -204,8 +192,9 @@ class CommandHandlers:
     async def handle_colors_callback(self, update: Update, context: ContextTypes.DEFAULT_TYPE, num_colors: int):
         """Gestisce la callback per la selezione dei colori"""
         query = update.callback_query
-        if query:
-            user = query.from_user
+        if not query: return 
+        
+        user = query.from_user
         
         if self.min_colors <= num_colors <= self.max_colors:
             self.user_prefs.set_num_colors(user.id, num_colors)
@@ -220,8 +209,10 @@ class CommandHandlers:
             )
             
             reply_markup = self._create_colors_menu(user.id)
-            await query.message.edit_text(
-                colors_text,
+            await context.bot.edit_message_text(
+                chat_id=query.message.chat.id,
+                message_id=query.message.message_id,
+                text=colors_text,
                 parse_mode='Markdown',
                 reply_markup=reply_markup
             )
