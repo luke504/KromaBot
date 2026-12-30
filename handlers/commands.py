@@ -399,8 +399,8 @@ class CommandHandlers:
             )
             return
 
-        analysis = self.harmony_detector.detect_harmony(last_colors)
-        report = self.harmony_detector.format_harmony_report(analysis)
+        analysis = self.harmony_detector.detect_harmony(last_colors, lang)
+        report = self.harmony_detector.format_harmony_report(analysis, lang)
 
         await self._send_or_edit_message(
             update,

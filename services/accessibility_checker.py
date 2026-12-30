@@ -1,22 +1,23 @@
 import logging
-from typing import List, Tuple, Dict
 from itertools import combinations
+from typing import Any, Dict, List, Tuple
 
-from utils.color_utils import rgb_to_hex, check_wcag_compliance
+from utils.color_utils import check_wcag_compliance, rgb_to_hex
+from utils.translations import DEFAULT_LANG, t
 
 logger = logging.getLogger(__name__)
 
 
 class AccessibilityChecker:
     """Servizio per verifica accessibilità WCAG delle palette"""
-    
+
     def analyze_palette_accessibility(
-        self, 
-        colors: List[Tuple[int, int, int]]
-    ) -> Dict[str, any]:
+        self,
+        colors: List[Tuple[int, int, int]],
+    ) -> Dict[str, Any]:
         """
         Analizza tutte le combinazioni di colori nella palette per accessibilità
-        
+
         Returns:
             Dict con:
             - best_pairs: coppie migliori per testo/sfondo
@@ -25,16 +26,21 @@ class AccessibilityChecker:
             - recommendations: suggerimenti pratici
         """
         if len(colors) < 2:
-            logger.warning("Palette con meno di 2 colori, impossibile analizzare accessibilità")
+            logger.warning(
+                "Palette con meno di 2 colori, impossibile analizzare accessibilità"
+            )
             return {
-                'error': 'Almeno 2 colori richiesti',
+                'error': 'error_min_colors',  # chiave di traduzione
                 'best_pairs': [],
                 'worst_pairs': [],
-                'recommendations': []
+                'all_combinations': [],
+                'recommendations': [],
+                'total_combinations': 0,
+                'accessible_pairs': 0,
             }
-        
+
         # Analizza tutte le combinazioni
-        all_combinations = []
+        all_combinations: List[Dict[str, Any]] = []
         for color1, color2 in combinations(colors, 2):
             # Testa entrambe le direzioni (color1 su color2 e viceversa)
             for fg, bg in [(color1, color2), (color2, color1)]:
@@ -42,22 +48,22 @@ class AccessibilityChecker:
                 all_combinations.append({
                     'foreground': rgb_to_hex(fg),
                     'background': rgb_to_hex(bg),
-                    'compliance': compliance
+                    'compliance': compliance,
                 })
-        
+
         # Ordina per ratio di contrasto
         all_combinations.sort(
-            key=lambda x: x['compliance']['ratio'], 
-            reverse=True
+            key=lambda x: x['compliance']['ratio'],
+            reverse=True,
         )
-        
+
         # Estrai top 3 e bottom 3
         best_pairs = all_combinations[:3]
         worst_pairs = all_combinations[-3:]
-        
+
         # Genera raccomandazioni
         recommendations = self._generate_recommendations(all_combinations)
-        
+
         return {
             'best_pairs': best_pairs,
             'worst_pairs': worst_pairs,
@@ -65,94 +71,116 @@ class AccessibilityChecker:
             'recommendations': recommendations,
             'total_combinations': len(all_combinations),
             'accessible_pairs': sum(
-                1 for c in all_combinations 
+                1 for c in all_combinations
                 if c['compliance']['aa_normal']
-            )
+            ),
         }
-    
+
     def _generate_recommendations(
-        self, 
-        combinations: List[Dict]
+        self,
+        combinations: List[Dict[str, Any]],
+        lang: str = DEFAULT_LANG,
     ) -> List[str]:
         """Genera raccomandazioni pratiche basate sull'analisi"""
-        recommendations = []
-        
-        # Conta coppie accessibili
+        recommendations: List[str] = []
+
+        total = len(combinations)
+        if total == 0:
+            recommendations.append(t('accessibility_rec_no_combinations', lang))
+            return recommendations
+
         aa_normal_count = sum(
-            1 for c in combinations 
+            1 for c in combinations
             if c['compliance']['aa_normal']
         )
-        total = len(combinations)
-        
-        if total == 0:
-            return ["Nessuna combinazione analizzabile"]
-        
+
         accessibility_rate = (aa_normal_count / total) * 100
-        
+
         if accessibility_rate >= 70:
             recommendations.append(
-                "✅ Ottima palette per accessibilità! "
-                f"{aa_normal_count}/{total} combinazioni superano WCAG AA."
+                t(
+                    'accessibility_rec_excellent', lang,
+                    accessible=aa_normal_count, total=total,
+                )
             )
         elif accessibility_rate >= 40:
             recommendations.append(
-                "⚠️ Palette moderatamente accessibile. "
-                f"{aa_normal_count}/{total} combinazioni WCAG AA compliant."
+                t(
+                    'accessibility_rec_moderate', lang,
+                    accessible=aa_normal_count, total=total,
+                )
             )
         else:
             recommendations.append(
-                "❌ Palette con problemi di accessibilità. "
-                f"Solo {aa_normal_count}/{total} combinazioni WCAG AA."
+                t(
+                    'accessibility_rec_poor', lang,
+                    accessible=aa_normal_count, total=total,
+                )
             )
-        
-        # Suggerimento specifico basato sulla migliore coppia
+
         if combinations:
             best = combinations[0]
             recommendations.append(
-                f"💡 Migliore combinazione: testo {best['foreground']} "
-                f"su sfondo {best['background']} "
-                f"(rapporto {best['compliance']['ratio']}:1)"
+                t(
+                    'accessibility_rec_best', lang,
+                    fg=best['foreground'],
+                    bg=best['background'],
+                    ratio=best['compliance']['ratio'],
+                )
             )
-        
+
         return recommendations
-    
+
     def format_accessibility_report(
-        self, 
-        analysis: Dict[str, any]
+        self,
+        analysis: Dict[str, Any],
+        lang: str = DEFAULT_LANG,
     ) -> str:
         """Formatta l'analisi in un report leggibile per Telegram"""
         if 'error' in analysis:
-            return f"❌ {analysis['error']}"
-        
+            # 'error' è una chiave di traduzione (es. 'error_min_colors')
+            return t(analysis['error'], lang)
+
         lines = [
-            "♿ *Analisi Accessibilità WCAG*\n",
-            f"Combinazioni analizzate: {analysis['total_combinations']}",
-            f"Coppie accessibili (AA): {analysis['accessible_pairs']}\n",
-            "*🏆 Migliori Combinazioni:*"
+            t('accessibility_title', lang),
+            t(
+                'accessibility_report_combinations', lang,
+                total=analysis.get('total_combinations', 0),
+            ),
+            t(
+                'accessibility_report_accessible', lang,
+                accessible=analysis.get('accessible_pairs', 0),
+            ),
+            "",
+            t('accessibility_report_best_header', lang),
         ]
-        
-        for i, pair in enumerate(analysis['best_pairs'], 1):
+
+        for i, pair in enumerate(analysis.get('best_pairs', []), 1):
             ratio = pair['compliance']['ratio']
             fg = pair['foreground']
             bg = pair['background']
-            
-            # Badge conformità
+
+            # Badge conformità (non tradotti: sono sigle tecniche)
             badges = []
-            if pair['compliance']['aaa_normal']:
+            if pair['compliance'].get('aaa_normal'):
                 badges.append("AAA✓")
-            elif pair['compliance']['aa_normal']:
+            elif pair['compliance'].get('aa_normal'):
                 badges.append("AA✓")
-            elif pair['compliance']['aa_large']:
+            elif pair['compliance'].get('aa_large'):
                 badges.append("AA-large✓")
-            
+
             badge_str = " " + " ".join(badges) if badges else ""
-            
+
             lines.append(
-                f"{i}. `{fg}` su `{bg}` - {ratio}:1{badge_str}"
+                t(
+                    'accessibility_report_pair', lang,
+                    index=i, fg=fg, bg=bg, ratio=ratio,
+                ) + badge_str
             )
-        
-        lines.append("\n*Raccomandazioni:*")
-        for rec in analysis['recommendations']:
+
+        lines.append("")
+        lines.append(t('accessibility_report_recommendations_header', lang))
+        for rec in analysis.get('recommendations', []):
             lines.append(rec)
-        
+
         return "\n".join(lines)

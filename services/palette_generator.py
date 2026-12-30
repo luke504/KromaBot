@@ -7,7 +7,7 @@ from typing import List, Tuple, Union
 
 from services.css_generator import CSSGenerator
 from utils.color_utils import (
-    get_color_name, get_hsl_analysis, hsv_to_rgb, sort_colors_by_hsv, 
+    DEFAULT_LANG, get_color_name, get_hsl_analysis, hsv_to_rgb, sort_colors_by_hsv, 
     rgb_to_hex, rgb_to_hsv, rgb_to_hsl, format_hsl, format_hsv
 )
 
@@ -53,7 +53,7 @@ class PaletteGenerator:
             self._fonts[size] = font
             return font
     
-    def create_palette_image(self, colors: List[Tuple[int, int, int]]) -> Image.Image:
+    def create_palette_image(self, colors: List[Tuple[int, int, int]], lang: str = DEFAULT_LANG) -> Image.Image:
         """Crea un'immagine della palette di colori"""
         if not colors:
             logger.warning("Tentativo di generare palette con lista colori vuota")
@@ -83,7 +83,7 @@ class PaletteGenerator:
             
             draw.rectangle([x1, y1, x2, y2], fill=color)
             
-            color_name = get_color_name(color)
+            color_name = get_color_name(color, lang=lang)
             text_y = swatch_size + 10
             
             # Nome

@@ -53,7 +53,7 @@ class MessageHandlers:
         title = t('photo_palette_title', lang, type_colors=type_colors)
         response = f"{title}\n\n"
         for i, color in enumerate(colors, 1):
-            name = get_color_name(color)
+            name = get_color_name(color, lang)
             hex_code = rgb_to_hex(color)
             response += t(
                 'photo_color_line', lang,
