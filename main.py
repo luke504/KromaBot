@@ -112,6 +112,10 @@ class ColorPaletteBot:
                 reply_markup=reply_markup,
             )
         except BadRequest as e:
+            error_str = str(e).lower()
+            if "message is not modified" in error_str:
+                logger.info("Messaggio già aggiornato, nessuna azione")
+                return
             logger.info(f"edit_message_text non possibile, invio nuovo messaggio: {e}")
             try:
                 await context.bot.send_message(
@@ -161,6 +165,7 @@ class ColorPaletteBot:
         ch = self.command_handlers
         if data.startswith('lang_'):
             code = data.split('_', 1)[1]
+            logger.info(f"[LANG] set_lang user={query.from_user.id} code={code}")
             # Salva la lingua
             try:
                 self.user_prefs.set_lang(query.from_user.id, code)
